@@ -86,9 +86,72 @@ void main() {
     expect(File(session.absolute(clip.thumbPath!)).existsSync(), isTrue);
     expect(session.selectedClipId, clip.id);
 
+    // Після proxy — звук, паузи й слова.
+    expect(clip.analysisState, AnalysisState.ready);
+    expect(clip.silences, hasLength(3));
+    expect(clip.wordCount, 4);
+    expect(File(p.join(dir, 'audio', '${clip.id}.wav')).existsSync(), isTrue);
+    expect(File(p.join(dir, 'transcripts', '${clip.id}.whisper.json')).existsSync(), isFalse);
+    final transcript = await c.read(transcriptProvider(session.absolute(clip.transcriptPath!)).future);
+    expect(transcript!.text, 'Привіт, друзі. Сьогодні кава');
+    final whisperCall = runner.calls.firstWhere((call) => call.first == 'whisper.exe');
+    expect(whisperCall, containsAllInOrder(['-m', 'whisperModel.exe', '-f']));
+    expect(whisperCall, containsAllInOrder(['-l', 'uk']));
+    expect(session.project.editedDuration, const Duration(milliseconds: 12480 - 3800));
+
     final onDisk = jsonDecode(File(p.join(dir, 'project.json')).readAsStringSync()) as Map;
-    expect((onDisk['clips'] as List).single['proxyState'], 'ready');
+    final saved = (onDisk['clips'] as List).single as Map;
+    expect((saved['proxyState'], saved['analysisState'], saved['wordCount']), ('ready', 'ready', 4));
     expect((await c.read(settingsProvider.future)).lastProjectDir, dir);
+  });
+
+  test('clip without sound skips speech recognition', () async {
+    runner.handler = (exe, args, onLine) => p.basename(exe).startsWith('ffprobe')
+        ? out(probeJson.replaceFirst('{"codec_type": "audio"}', '{"codec_type": "data"}'))
+        : fakeMedia(exe, args, onLine);
+    final c = makeContainer();
+    addTearDown(c.dispose);
+    final controller = c.read(projectControllerProvider.notifier);
+    await controller.create('Тиша');
+    await controller.addFiles([video('mute.mp4')]);
+    final clip = (await waitIdle(c)).project.clips.single;
+    expect((clip.hasAudio, clip.analysisState), (false, AnalysisState.noAudio));
+    expect(runner.calls.where((call) => call.first == 'whisper.exe'), isEmpty);
+  });
+
+  test('whisper failure keeps the proxy and can be retried', () async {
+    runner.handler = (exe, args, onLine) => p.basename(exe).startsWith('whisper')
+        ? out('', code: 1, stderr: 'ggml_cuda: cudaMalloc failed: out of memory')
+        : fakeMedia(exe, args, onLine);
+    final c = makeContainer();
+    addTearDown(c.dispose);
+    final controller = c.read(projectControllerProvider.notifier);
+    await controller.create('Пам’ять');
+    await controller.addFiles([video('long.mp4')]);
+    var clip = (await waitIdle(c)).project.clips.single;
+    expect(clip.proxyState, ProxyState.ready);
+    expect(clip.analysisState, AnalysisState.failed);
+    expect(clip.analysisError, contains('пам’яті відеокарти'));
+
+    runner.handler = fakeMedia;
+    controller.retry(clip.id);
+    clip = (await waitIdle(c)).project.clips.single;
+    expect((clip.analysisState, clip.analysisError, clip.wordCount), (AnalysisState.ready, null, 4));
+  });
+
+  test('pause settings are saved with the project', () async {
+    var c = makeContainer();
+    final controller = c.read(projectControllerProvider.notifier);
+    await controller.create('Паузи');
+    controller.setMinPause(900);
+    controller.setCutPauses(false);
+    await controller.close();
+    c.dispose();
+    c = makeContainer();
+    addTearDown(c.dispose);
+    await c.read(projectControllerProvider.notifier).restoreLast();
+    final project = c.read(projectControllerProvider)!.project;
+    expect((project.cutPauses, project.minPauseMs), (false, 900));
   });
 
   test('clean close removes the lock; next start reopens without warning', () async {
@@ -167,6 +230,8 @@ void main() {
     await controller.removeClip(clip.id);
     expect(c.read(projectControllerProvider)!.project.clips, isEmpty);
     expect(File(session.absolute(clip.proxyPath!)).existsSync(), isFalse);
+    expect(File(session.absolute(clip.transcriptPath!)).existsSync(), isFalse);
+    expect(File(p.join(session.dir, 'audio', '${clip.id}.wav')).existsSync(), isFalse);
     expect(File(original).existsSync(), isTrue);
   });
 

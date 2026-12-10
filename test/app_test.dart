@@ -5,9 +5,12 @@ import 'package:zalet/app.dart';
 import 'package:zalet/features/montage/video_view.dart';
 import 'package:zalet/models/app_settings.dart';
 import 'package:zalet/models/project.dart';
+import 'package:zalet/models/transcript.dart';
+import 'package:zalet/features/montage/player_state.dart';
 import 'package:zalet/services/tool_check.dart';
 import 'package:zalet/state/project_controller.dart';
 import 'package:zalet/state/providers.dart';
+import 'package:zalet/theme/app_colors.dart';
 
 class FakeSettings extends SettingsNotifier {
   @override
@@ -29,7 +32,17 @@ class FakeProject extends ProjectController {
 
   @override
   void select(String clipId) => state = state?.copyWith(selectedClipId: clipId);
+
+  @override
+  void setCutPauses(bool value) =>
+      state = state?.copyWith(project: state!.project.copyWith(cutPauses: value));
 }
+
+const demoTranscript = Transcript(language: 'uk', words: [
+  Word('Привіт,', 900, 1300, 0.9),
+  Word('друзі.', 1400, 1900, 0.2),
+  Word('Кава', 2500, 3100, 0.95),
+]);
 
 final demoSession = ProjectSession(
   dir: r'D:\P\demo',
@@ -41,7 +54,9 @@ final demoSession = ProjectSession(
     clips: const [
       Clip(id: 'a', sourcePath: r'D:\raw\a.mp4', name: 'Дубль 1', durationMs: 12000,
           width: 1080, height: 1920, fps: 30, hasAudio: true, proxyState: ProxyState.ready,
-          proxyPath: 'proxy/a.mp4'),
+          proxyPath: 'proxy/a.mp4', analysisState: AnalysisState.ready,
+          transcriptPath: 'transcripts/a.json', wordCount: 3,
+          silences: [TimeRange(0, 900), TimeRange(5000, 7000)]),
       Clip(id: 'b', sourcePath: r'D:\raw\b.mp4', name: 'Дубль 2', durationMs: 8000,
           width: 1080, height: 1920, proxyState: ProxyState.working),
       Clip(id: 'c', sourcePath: r'D:\raw\c.mp4', name: 'Зламаний', proxyState: ProxyState.failed,
@@ -54,7 +69,12 @@ final demoSession = ProjectSession(
   savedAt: DateTime(2026, 12, 10, 14, 32, 5),
 );
 
-Widget app({bool allOk = false, ProjectSession? session, List<ProjectSummary> projects = const []}) =>
+Widget app({
+  bool allOk = false,
+  ProjectSession? session,
+  List<ProjectSummary> projects = const [],
+  Transcript transcript = demoTranscript,
+}) =>
     ProviderScope(
       overrides: [
         settingsProvider.overrideWith(FakeSettings.new),
@@ -66,6 +86,7 @@ Widget app({bool allOk = false, ProjectSession? session, List<ProjectSummary> pr
             }),
         projectListProvider.overrideWith((ref) async => projects),
         projectControllerProvider.overrideWith(() => FakeProject(session)),
+        transcriptProvider.overrideWith((ref, path) async => transcript),
         videoViewBuilderProvider.overrideWithValue(
             (path) => ColoredBox(color: Colors.black, child: Center(child: Text('video:$path')))),
       ],
@@ -105,15 +126,36 @@ void main() {
     await tester.pumpWidget(app(allOk: true, session: demoSession));
     await tester.pumpAndSettle();
     expect(find.text('Кава вдома'), findsOneWidget);
-    expect(find.textContaining('Кліпів: 3 · 0:20 · збережено о 14:32:05'), findsOneWidget);
+    expect(find.text('Кліпів: 3 · 0:20 · без пауз 0:17 · збережено о 14:32:05'), findsOneWidget);
     expect(find.textContaining('відновлено після аварійного'), findsOneWidget);
-    expect(find.text('Готовий до монтажу'), findsOneWidget);
+    expect(find.text('Готовий · слів: 3'), findsOneWidget);
     expect(find.text('Proxy 45%'), findsOneWidget);
     expect(find.text('Ще раз'), findsOneWidget);
     expect(find.text(r'video:D:\P\demo\proxy/a.mp4'), findsOneWidget);
     expect(find.text('Дубль 1 · proxy 540p'), findsOneWidget);
     // Назви кліпів є і в списку, і на доріжці «Відео».
     expect(find.text('Дубль 2'), findsNWidgets(2));
+
+    // Текст і паузи вибраного кліпу. Паузи: 0–0,8 с на краю і 5,1–6,9 с.
+    expect(find.text('Привіт,'), findsOneWidget);
+    expect(find.textContaining('сумнівних: 1'), findsOneWidget);
+    expect(find.text('Пауз: 2 · −2,6 с у цьому кліпі'), findsOneWidget);
+
+    final container = ProviderScope.containerOf(tester.element(find.text('Привіт,')));
+    await tester.tap(find.text('друзі.'));
+    await tester.pump();
+    final seek = container.read(seekRequestProvider)!;
+    expect((seek.path, seek.ms), (r'D:\P\demo\proxy/a.mp4', 1400));
+
+    container.read(playerPositionProvider.notifier).set(r'D:\P\demo\proxy/a.mp4', 2600);
+    await tester.pump();
+    final kava = tester.widget<Text>(find.text('Кава'));
+    expect(kava.style!.color, AppColors.onLime); // слово, що звучить, підсвічене лаймом
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('Паузи лишаються як є'), findsOneWidget);
+    expect(find.textContaining('без пауз'), findsNothing);
 
     await tester.tap(find.text('Дубль 2').last);
     await tester.pumpAndSettle();

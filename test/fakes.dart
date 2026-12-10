@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -23,11 +24,13 @@ class FakeRunner implements ProcessRunner {
     bool includeParentEnvironment = true,
     String? workingDirectory,
     void Function(String line)? onStdoutLine,
+    void Function(String line)? onStderrLine,
     Future<void>? cancel,
   }) async {
     calls.add([executable, ...arguments]);
     await Future<void>.delayed(Duration.zero);
-    return handler(executable, arguments, onStdoutLine);
+    // Обробник пише прогрес туди, де його слухають (ffmpeg — stdout, whisper — stderr).
+    return handler(executable, arguments, onStdoutLine ?? onStderrLine);
   }
 }
 
@@ -43,10 +46,66 @@ const probeJson = '''
  "format": {"duration": "12.480000"}}
 ''';
 
-/// Поводиться як справжні ffprobe й ffmpeg: створює вихідні файли.
+/// Лог silencedetect: пауза на початку, посередині й у кінці (кліп 12,48 с).
+const silenceLog = '''
+[silencedetect @ 0000] silence_start: -0.0213
+[silencedetect @ 0000] silence_end: 0.82 | silence_duration: 0.84
+[silencedetect @ 0000] silence_start: 4.2
+[silencedetect @ 0000] silence_end: 7.0 | silence_duration: 2.8
+[silencedetect @ 0000] silence_start: 11.9
+''';
+
+Map<String, Object?> token(String text, int from, int to, [double p = 0.9]) => {
+      'text': text,
+      'offsets': {'from': from, 'to': to},
+      'p': p,
+    };
+
+/// Вивід whisper: «Привіт, друзі. Сьогодні кава» + вигадка в довгій тиші.
+/// Літера «д» у «друзі» розірвана між токенами (байти D0 | B4).
+String whisperJson() {
+  String raw(List<int> bytes) => String.fromCharCodes(bytes);
+  final u = utf8.encode;
+  final tokens = [
+    token('[_BEG_]', 0, 0),
+    token(raw(u(' Привіт')), 900, 1300),
+    token(',', 1300, 1350, 0.1),
+    token(raw([...u(' '), 0xD0]), 1400, 1450),
+    token(raw([0xB4, ...u('рузі')]), 1450, 1900, 0.2),
+    token('.', 1900, 1950),
+    token('[_TT_100]', 2000, 2000),
+  ];
+  final second = [
+    token(raw(u(' Сьогодні')), 2500, 3100),
+    token(raw(u(' кава')), 3200, 3900),
+  ];
+  final hallucination = [
+    token(raw(u(' Дякую')), 4500, 5200),
+    token(raw(u(' [Музика]')), 5300, 6000),
+  ];
+  final json = jsonEncode({
+    'result': {'language': 'uk'},
+    'transcription': [
+      {'tokens': tokens},
+      {'tokens': second},
+      {'tokens': hallucination},
+    ],
+  });
+  // whisper пише сирі байти, а не \u-послідовності: імітуємо це.
+  return json;
+}
+
+/// Поводиться як справжні ffprobe, ffmpeg і whisper: створює вихідні файли.
 ProcessOutput fakeMedia(String exe, List<String> args, void Function(String)? onLine) {
   final name = p.basename(exe);
   if (name.startsWith('ffprobe')) return out(probeJson);
+  if (name.startsWith('whisper')) {
+    onLine?.call('whisper_print_progress_callback: progress =  50%');
+    final base = args[args.indexOf('-of') + 1];
+    File('$base.json').writeAsBytesSync(latin1.encode(whisperJson()));
+    return out('');
+  }
+  if (args.any((a) => a.startsWith('silencedetect'))) return out('', stderr: silenceLog);
   final output = args.last;
   if (args.contains('-progress')) {
     onLine?.call('out_time_us=6240000');

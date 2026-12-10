@@ -77,7 +77,12 @@ ThemeData buildTheme() {
         foregroundColor: AppColors.onLime,
         shape: roundedShape,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        // Шрифт явно: textStyle кнопки не успадковує шрифт теми.
+        textStyle: const TextStyle(
+          fontFamily: kTextFont,
+          fontFamilyFallback: kFontFallback,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(

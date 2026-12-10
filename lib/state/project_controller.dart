@@ -6,8 +6,11 @@ import 'package:path/path.dart' as p;
 
 import '../models/app_settings.dart';
 import '../models/project.dart';
+import '../models/transcript.dart';
+import '../services/json_file.dart';
 import '../services/media_tools.dart';
 import '../services/project_store.dart';
+import '../services/whisper_service.dart';
 import 'providers.dart';
 
 const kVideoExtensions = {'.mp4', '.mov', '.m4v', '.mkv', '.avi', '.webm', '.mts', '.3gp'};
@@ -22,6 +25,17 @@ final projectListProvider = FutureProvider<List<ProjectSummary>>((ref) async {
   final dir = await ref.watch(settingsProvider.selectAsync((s) => s.projectsDir));
   return ref.watch(projectStoreProvider).list(dir);
 });
+
+/// Слова кліпу; ключ — повний шлях до файлу з текстом.
+final transcriptProvider = FutureProvider.family<Transcript?, String>((ref, path) async {
+  final json = await readJsonWithBackup(File(path));
+  return json == null ? null : Transcript.fromJson(json);
+});
+
+/// Чи є для кліпу робота у фоні.
+bool _needsProxy(Clip c) => c.proxyState == ProxyState.pending;
+bool _needsAnalysis(Clip c) =>
+    c.analysisState == AnalysisState.pending && c.probed && c.proxyState != ProxyState.working;
 
 class ProjectSession {
   const ProjectSession({
@@ -38,7 +52,7 @@ class ProjectSession {
   final Project project;
   final String? selectedClipId;
 
-  /// Прогрес proxy за id кліпу, 0..1.
+  /// Прогрес поточної роботи (proxy або аналіз) за id кліпу, 0..1.
   final Map<String, double> progress;
 
   /// Проєкт відкрито після аварійного завершення програми.
@@ -211,7 +225,14 @@ class ProjectController extends Notifier<ProjectSession?> {
           savedAt: s.savedAt,
         ));
     await save();
-    for (final relative in [clip.thumbPath, clip.proxyPath]) {
+    final transcript = clip.transcriptPath;
+    if (transcript != null) ref.invalidate(transcriptProvider(session.absolute(transcript)));
+    for (final relative in [
+      clip.thumbPath,
+      clip.proxyPath,
+      transcript,
+      p.join('audio', '${clip.id}.wav'),
+    ]) {
       if (relative == null) continue;
       final file = File(session.absolute(relative));
       if (await file.exists()) await file.delete().catchError((Object _) => file);
@@ -220,13 +241,41 @@ class ProjectController extends Notifier<ProjectSession?> {
 
   void select(String clipId) => state = state?.copyWith(selectedClipId: clipId);
 
+  /// Повторює те, що не вдалося: proxy і/або аналіз звуку.
   void retry(String clipId) {
     _update((s) => s.copyWith(
-          project: s.project.updateClip(
-              clipId, (c) => c.copyWith(proxyState: ProxyState.pending, clearError: true)),
+          project: s.project.updateClip(clipId, (c) {
+            var next = c;
+            if (c.proxyState == ProxyState.failed) {
+              next = next.copyWith(proxyState: ProxyState.pending, clearError: true);
+            }
+            if (c.analysisState == AnalysisState.failed) {
+              next = next.copyWith(
+                  analysisState: AnalysisState.pending, clearAnalysisError: true);
+            }
+            return next;
+          }),
         ));
     unawaited(_processQueue());
   }
+
+  /// Розпізнати мову й знайти паузи ще раз (наприклад, після оновлення моделі).
+  void reanalyze(String clipId) {
+    _update((s) => s.copyWith(
+          project: s.project.updateClip(
+              clipId,
+              (c) => c.hasAudio
+                  ? c.copyWith(analysisState: AnalysisState.pending, clearAnalysisError: true)
+                  : c),
+        ));
+    unawaited(_processQueue());
+  }
+
+  void setCutPauses(bool value) =>
+      _update((s) => s.copyWith(project: s.project.copyWith(cutPauses: value)));
+
+  void setMinPause(int ms) =>
+      _update((s) => s.copyWith(project: s.project.copyWith(minPauseMs: ms)));
 
   void dismissMessage() => state = state?.copyWith(clearMessage: true, recovered: false);
 
@@ -241,7 +290,7 @@ class ProjectController extends Notifier<ProjectSession?> {
 
   Future<void> _processQueue() => _running ??= _runQueue().whenComplete(() {
         _running = null;
-        final pending = state?.project.clips.any((c) => c.proxyState == ProxyState.pending);
+        final pending = state?.project.clips.any((c) => _needsProxy(c) || _needsAnalysis(c));
         if (pending ?? false) unawaited(_processQueue()); // додали, поки черга завершувалась
       });
 
@@ -249,10 +298,16 @@ class ProjectController extends Notifier<ProjectSession?> {
     while (true) {
       final session = state;
       if (session == null) break;
-      final next =
-          session.project.clips.where((c) => c.proxyState == ProxyState.pending).firstOrNull;
-      if (next == null) break;
-      await _processClip(session.dir, next);
+      // Спершу proxy для всіх кліпів (щоб швидше дивитись), потім аналіз звуку.
+      final clips = session.project.clips;
+      final proxy = clips.where(_needsProxy).firstOrNull;
+      if (proxy != null) {
+        await _processClip(session.dir, proxy);
+        continue;
+      }
+      final analysis = clips.where(_needsAnalysis).firstOrNull;
+      if (analysis == null) break;
+      await _analyzeClip(session.dir, analysis);
     }
   }
 
@@ -285,6 +340,7 @@ class ProjectController extends Notifier<ProjectSession?> {
           height: info.height,
           fps: info.fps,
           hasAudio: info.hasAudio,
+          analysisState: info.hasAudio ? null : AnalysisState.noAudio,
         );
         change((_) => current.copyWith(proxyState: ProxyState.working));
       }
@@ -326,6 +382,79 @@ class ProjectController extends Notifier<ProjectSession?> {
       if (state?.dir == dir) {
         state = state!.copyWith(progress: {...state!.progress}..remove(clip.id));
         await save(); // готовий proxy одразу фіксуємо в проєкті
+      }
+      _currentClipId = null;
+    }
+  }
+
+  /// Звук → паузи → whisper. Тексти лежать у transcripts\, звук у audio\.
+  Future<void> _analyzeClip(String dir, Clip clip) async {
+    final settings = await ref.read(settingsProvider.future);
+    final runner = ref.read(processRunnerProvider);
+    final tools = MediaTools(runner,
+        ffmpeg: settings.path(Tool.ffmpeg), ffprobe: settings.path(Tool.ffprobe));
+    final whisper = WhisperService(runner,
+        executable: settings.path(Tool.whisper), model: settings.path(Tool.whisperModel));
+    final cancel = Completer<void>();
+    _cancelCurrent = cancel;
+    _currentClipId = clip.id;
+    bool stillHere() => state?.dir == dir && state!.project.clips.any((c) => c.id == clip.id);
+    void change(Clip Function(Clip) update) {
+      if (stillHere()) _update((s) => s.copyWith(project: s.project.updateClip(clip.id, update)));
+    }
+
+    void progress(double value) {
+      if (stillHere()) state = state!.copyWith(progress: {...state!.progress, clip.id: value});
+    }
+
+    try {
+      if (!File(clip.sourcePath).existsSync()) {
+        throw const MediaException('Оригінал не знайдено: файл перемістили або видалили');
+      }
+      change((c) => c.copyWith(analysisState: AnalysisState.working, clearAnalysisError: true));
+      progress(0);
+
+      final audio = p.join(dir, 'audio', '${clip.id}.wav');
+      if (!File(audio).existsSync()) {
+        await Directory(p.dirname(audio)).create(recursive: true);
+        await tools.extractAudio(clip.sourcePath, audio, clip.duration, cancel: cancel.future);
+      }
+      if (!stillHere()) return;
+      progress(0.05);
+
+      final silences = await tools.detectSilence(audio, clip.duration, cancel: cancel.future);
+      change((c) => c.copyWith(silences: silences));
+      if (!stillHere()) return;
+      progress(0.1);
+
+      final transcripts = p.join(dir, 'transcripts');
+      await Directory(transcripts).create(recursive: true);
+      final transcript = await whisper.transcribe(
+        audio,
+        p.join(transcripts, '${clip.id}.whisper'),
+        clip.duration,
+        silences: silences,
+        cancel: cancel.future,
+        onProgress: (value) => progress(0.1 + value * 0.9),
+      );
+      if (!stillHere()) return;
+      final relative = p.join('transcripts', '${clip.id}.json');
+      await writeJsonAtomic(File(p.join(dir, relative)), transcript.toJson());
+      ref.invalidate(transcriptProvider(p.join(dir, relative)));
+      change((c) => c.copyWith(
+            analysisState: AnalysisState.ready,
+            transcriptPath: relative,
+            wordCount: transcript.words.length,
+          ));
+    } on MediaException catch (e) {
+      if (cancel.isCompleted) return;
+      change((c) => c.copyWith(analysisState: AnalysisState.failed, analysisError: e.message));
+    } on Object catch (e) {
+      change((c) => c.copyWith(analysisState: AnalysisState.failed, analysisError: '$e'));
+    } finally {
+      if (state?.dir == dir) {
+        state = state!.copyWith(progress: {...state!.progress}..remove(clip.id));
+        await save();
       }
       _currentClipId = null;
     }

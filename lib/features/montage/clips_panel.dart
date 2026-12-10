@@ -215,48 +215,87 @@ class _Status extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     const small = TextStyle(fontSize: 11, color: AppColors.textMuted);
+    void retry() => ref.read(projectControllerProvider.notifier).retry(clip.id);
+
     switch (clip.proxyState) {
-      case ProxyState.ready:
-        return const Text('Готовий до монтажу', style: TextStyle(fontSize: 11, color: AppColors.teal));
       case ProxyState.pending:
         return const Text('У черзі', style: small);
       case ProxyState.working:
-        final value = progress;
-        return Row(
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: value,
-                  minHeight: 4,
-                  backgroundColor: AppColors.border,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(value == null ? 'Аналіз…' : 'Proxy ${(value * 100).round()}%', style: small),
-          ],
-        );
+        return _Progress(value: progress, label: progress == null ? 'Аналіз…' : 'Proxy');
       case ProxyState.failed:
-        return Row(
-          children: [
-            Expanded(
-              child: Tooltip(
-                message: clip.error ?? '',
-                child: Text(clip.error ?? 'Помилка',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: AppColors.orange)),
-              ),
-            ),
-            TextButton(
-              onPressed: () => ref.read(projectControllerProvider.notifier).retry(clip.id),
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-              child: const Text('Ще раз', style: TextStyle(fontSize: 12)),
-            ),
-          ],
+        return _Failure(message: clip.error ?? 'Помилка', onRetry: retry);
+      case ProxyState.ready:
+        break;
+    }
+    switch (clip.analysisState) {
+      case AnalysisState.pending:
+        return const Text('Proxy готова · мова в черзі', style: small);
+      case AnalysisState.working:
+        return _Progress(
+          value: progress,
+          label: progress == null || progress! < 0.1 ? 'Паузи' : 'Мова',
         );
+      case AnalysisState.failed:
+        return _Failure(message: clip.analysisError ?? 'Не вдалося розпізнати мову', onRetry: retry);
+      case AnalysisState.noAudio:
+        return const Text('Готовий · без звуку',
+            style: TextStyle(fontSize: 11, color: AppColors.teal));
+      case AnalysisState.ready:
+        return Text('Готовий · слів: ${clip.wordCount}',
+            style: const TextStyle(fontSize: 11, color: AppColors.teal));
     }
   }
+}
+
+class _Progress extends StatelessWidget {
+  const _Progress({required this.value, required this.label});
+
+  final double? value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: value,
+                minHeight: 4,
+                backgroundColor: AppColors.border,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(value == null ? label : '$label ${(value! * 100).round()}%',
+              style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+        ],
+      );
+}
+
+class _Failure extends StatelessWidget {
+  const _Failure({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(
+            child: Tooltip(
+              message: message,
+              child: Text(message,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: AppColors.orange)),
+            ),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+            child: const Text('Ще раз', style: TextStyle(fontSize: 12)),
+          ),
+        ],
+      );
 }

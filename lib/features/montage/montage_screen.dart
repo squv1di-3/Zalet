@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +10,8 @@ import '../../widgets/tools_banner.dart';
 import 'clips_panel.dart';
 import 'project_picker.dart';
 import 'timeline.dart';
+import 'transcript_panel.dart';
+import 'player_state.dart';
 import 'video_view.dart';
 
 class MontageScreen extends ConsumerWidget {
@@ -53,7 +53,7 @@ class MontageScreen extends ConsumerWidget {
               color: AppColors.teal,
               icon: Icons.restore,
               text: 'Проєкт відновлено після аварійного завершення. '
-                  'Незавершені proxy-копії доробляються.',
+                  'Недороблені proxy-копії й розпізнавання мови доробляються.',
               onClose: controller.dismissMessage,
             ),
           if (session.message != null)
@@ -68,20 +68,18 @@ class MontageScreen extends ConsumerWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(width: 340, child: ClipsPanel(session: session)),
+                SizedBox(width: 320, child: ClipsPanel(session: session)),
                 const SizedBox(width: 16),
                 Expanded(child: _PlayerPanel(session: session)),
+                const SizedBox(width: 16),
+                SizedBox(width: 360, child: TranscriptPanel(session: session)),
               ],
             ),
           ),
           const SizedBox(height: 16),
           SizedBox(
             height: Timeline.height,
-            child: Timeline(
-              clips: project.clips,
-              selectedClipId: session.selectedClipId,
-              onSelect: controller.select,
-            ),
+            child: Timeline(session: session, onSelect: controller.select),
           ),
         ],
       ),
@@ -95,6 +93,8 @@ class MontageScreen extends ConsumerWidget {
     return [
       'Кліпів: ${project.clips.length}',
       formatDuration(project.totalDuration),
+      if (project.cutPauses && project.editedDuration < project.totalDuration)
+        'без пауз ${formatDuration(project.editedDuration)}',
       if (saved != null) 'збережено о ${two(saved.hour)}:${two(saved.minute)}:${two(saved.second)}',
     ].join(' · ');
   }
@@ -141,13 +141,8 @@ class _PlayerPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final clip = session.selectedClip;
-    final proxyReady = clip != null && clip.proxyState == ProxyState.ready && clip.proxyPath != null;
-    final path = proxyReady
-        ? session.absolute(clip.proxyPath!)
-        : clip != null && File(clip.sourcePath).existsSync()
-            ? clip.sourcePath
-            : null;
-
+    final path = previewPathFor(session, clip);
+    final proxyReady = clip != null && path != null && path != clip.sourcePath;
     return Panel(
       child: Column(
         children: [

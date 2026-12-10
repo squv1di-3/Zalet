@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import '../models/transcript.dart';
 import 'process_runner.dart';
 
 class MediaException implements Exception {
@@ -151,14 +152,56 @@ class MediaTools {
       },
       cancel: cancel,
     );
+    await _finish(out, part, output, 'зробити proxy');
+  }
+
+  /// Звук для whisper і пошуку тиші: 16 кГц, моно, WAV.
+  Future<void> extractAudio(String source, String output, Duration duration,
+      {Future<void>? cancel}) async {
+    final part = '$output.part';
+    final out = await _start(
+      ffmpeg,
+      [
+        '-hide_banner', '-nostdin', '-y', '-nostats', //
+        '-i', source,
+        '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
+        '-f', 'wav', part,
+      ],
+      Duration(seconds: max(300, duration.inSeconds * 2)),
+      cancel: cancel,
+    );
+    await _finish(out, part, output, 'витягти звук');
+  }
+
+  /// Паузи в записі. [noiseDb]: тихіше за це вважається тишею.
+  Future<List<TimeRange>> detectSilence(String audio, Duration duration,
+      {double noiseDb = -35, Future<void>? cancel}) async {
+    final out = await _start(
+      ffmpeg,
+      [
+        '-hide_banner', '-nostdin', '-nostats', //
+        '-i', audio,
+        '-af', 'silencedetect=noise=${noiseDb}dB:d=0.25',
+        '-f', 'null', '-',
+      ],
+      Duration(seconds: max(300, duration.inSeconds * 2)),
+      cancel: cancel,
+    );
+    if (out.cancelled) throw const MediaException('Скасовано');
+    if (!out.ok) throw MediaException('ffmpeg не зміг знайти паузи: ${out.tail(2)}');
+    return parseSilences(out.stderr, duration.inMilliseconds);
+  }
+
+  static Future<void> _finish(ProcessOutput out, String part, String output, String what) async {
     if (out.cancelled) {
       await _deleteQuietly(part);
       throw const MediaException('Скасовано');
     }
     if (!out.ok) {
       await _deleteQuietly(part);
-      throw MediaException('ffmpeg не зміг зробити proxy: ${out.tail(2)}');
+      throw MediaException('ffmpeg не зміг $what: ${out.tail(2)}');
     }
+    await _deleteQuietly(output);
     await File(part).rename(output);
   }
 
@@ -176,6 +219,8 @@ class MediaTools {
       throw MediaException('Не вдалося запустити ${exe.split(r'\').last}: ${e.message}');
     }
   }
+
+  static Future<void> deleteQuietly(String path) => _deleteQuietly(path);
 
   static Future<void> _deleteQuietly(String path) async {
     try {

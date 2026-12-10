@@ -1,8 +1,12 @@
 import 'dart:math';
 
+import 'transcript.dart';
+
 /// Стан proxy-копії кліпу.
 enum ProxyState { pending, working, ready, failed }
 
+/// Стан аналізу звуку: паузи й розпізнавання мови.
+enum AnalysisState { pending, working, ready, failed, noAudio }
 String newId() {
   final random = Random.secure();
   return List.generate(8, (_) => random.nextInt(16).toRadixString(16)).join();
@@ -22,10 +26,17 @@ class Clip {
     this.proxyPath,
     this.proxyState = ProxyState.pending,
     this.error,
+    this.analysisState = AnalysisState.pending,
+    this.analysisError,
+    this.silences = const [],
+    this.transcriptPath,
+    this.wordCount = 0,
   });
 
   factory Clip.fromJson(Map<String, Object?> json) {
     final state = ProxyState.values.asNameMap()[json['proxyState']] ?? ProxyState.pending;
+    final analysis =
+        AnalysisState.values.asNameMap()[json['analysisState']] ?? AnalysisState.pending;
     return Clip(
       id: json['id'] as String,
       sourcePath: json['sourcePath'] as String,
@@ -40,6 +51,11 @@ class Clip {
       // Перервана робота (вимкнули світло) починається заново.
       proxyState: state == ProxyState.working ? ProxyState.pending : state,
       error: json['error'] as String?,
+      analysisState: analysis == AnalysisState.working ? AnalysisState.pending : analysis,
+      analysisError: json['analysisError'] as String?,
+      silences: [for (final r in (json['silences'] as List? ?? const [])) TimeRange.fromJson(r)],
+      transcriptPath: json['transcriptPath'] as String?,
+      wordCount: (json['wordCount'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -60,6 +76,16 @@ class Clip {
   final ProxyState proxyState;
   final String? error;
 
+  final AnalysisState analysisState;
+  final String? analysisError;
+
+  /// Тиша, яку знайшов ffmpeg (від 0,25 с).
+  final List<TimeRange> silences;
+
+  /// Слова з таймкодами, відносно папки проєкту.
+  final String? transcriptPath;
+  final int wordCount;
+
   Duration get duration => Duration(milliseconds: durationMs);
   bool get probed => durationMs > 0;
 
@@ -74,6 +100,12 @@ class Clip {
     ProxyState? proxyState,
     String? error,
     bool clearError = false,
+    AnalysisState? analysisState,
+    String? analysisError,
+    bool clearAnalysisError = false,
+    List<TimeRange>? silences,
+    String? transcriptPath,
+    int? wordCount,
   }) =>
       Clip(
         id: id,
@@ -88,6 +120,11 @@ class Clip {
         proxyPath: proxyPath ?? this.proxyPath,
         proxyState: proxyState ?? this.proxyState,
         error: clearError ? null : error ?? this.error,
+        analysisState: analysisState ?? this.analysisState,
+        analysisError: clearAnalysisError ? null : analysisError ?? this.analysisError,
+        silences: silences ?? this.silences,
+        transcriptPath: transcriptPath ?? this.transcriptPath,
+        wordCount: wordCount ?? this.wordCount,
       );
 
   Map<String, Object?> toJson() => {
@@ -103,6 +140,11 @@ class Clip {
         'proxyPath': proxyPath,
         'proxyState': proxyState.name,
         'error': error,
+        'analysisState': analysisState.name,
+        'analysisError': analysisError,
+        'silences': [for (final r in silences) r.toJson()],
+        'transcriptPath': transcriptPath,
+        'wordCount': wordCount,
       };
 }
 
@@ -113,6 +155,8 @@ class Project {
     required this.createdAt,
     required this.updatedAt,
     this.clips = const [],
+    this.cutPauses = true,
+    this.minPauseMs = defaultMinPauseMs,
   });
 
   factory Project.create(String name) {
@@ -129,7 +173,14 @@ class Project {
           for (final clip in (json['clips'] as List? ?? const []))
             if (clip is Map<String, Object?>) Clip.fromJson(clip),
         ],
+        cutPauses: json['cutPauses'] as bool? ?? true,
+        minPauseMs: (json['minPauseMs'] as num?)?.toInt() ?? defaultMinPauseMs,
       );
+
+  static const defaultMinPauseMs = 500;
+
+  /// Скільки тиші лишати з боку мови, щоб не з'їсти початок і кінець слів.
+  static const pausePadMs = 100;
 
   static const formatVersion = 1;
 
@@ -139,15 +190,41 @@ class Project {
   final DateTime updatedAt;
   final List<Clip> clips;
 
+  /// Вирізати паузи без Claude, лише за тишею.
+  final bool cutPauses;
+
+  /// Коротші паузи лишаються: вони звучать природно.
+  final int minPauseMs;
+
   Duration get totalDuration =>
       clips.fold(Duration.zero, (sum, clip) => sum + clip.duration);
 
-  Project copyWith({String? name, DateTime? updatedAt, List<Clip>? clips}) => Project(
+  /// Що вирізати з кліпу з поточними налаштуваннями.
+  List<TimeRange> cutsFor(Clip clip) => cutPauses
+      ? pausesToCut(clip.silences, clip.durationMs, minPauseMs: minPauseMs, padMs: pausePadMs)
+      : const [];
+
+  /// Тривалість після вирізання пауз.
+  Duration get editedDuration => Duration(
+        milliseconds:
+            clips.fold(0, (sum, clip) => sum + clip.durationMs - totalMs(cutsFor(clip))),
+      );
+
+  Project copyWith({
+    String? name,
+    DateTime? updatedAt,
+    List<Clip>? clips,
+    bool? cutPauses,
+    int? minPauseMs,
+  }) =>
+      Project(
         id: id,
         name: name ?? this.name,
         createdAt: createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
         clips: clips ?? this.clips,
+        cutPauses: cutPauses ?? this.cutPauses,
+        minPauseMs: minPauseMs ?? this.minPauseMs,
       );
 
   Project updateClip(String clipId, Clip Function(Clip) change) => copyWith(
@@ -161,6 +238,8 @@ class Project {
         'createdAt': createdAt.toIso8601String(),
         'updatedAt': updatedAt.toIso8601String(),
         'clips': [for (final clip in clips) clip.toJson()],
+        'cutPauses': cutPauses,
+        'minPauseMs': minPauseMs,
       };
 }
 

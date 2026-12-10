@@ -36,7 +36,8 @@ class ProcessRunner {
 
   /// Кидає [ProcessException], якщо програму не вдалося запустити.
   ///
-  /// [onStdoutLine] отримує кожен рядок stdout одразу (для прогресу ffmpeg).
+  /// [onStdoutLine] і [onStderrLine] отримують кожен рядок одразу
+  /// (прогрес ffmpeg приходить у stdout, прогрес whisper у stderr).
   /// Коли завершується [cancel], процес зупиняється.
   Future<ProcessOutput> run(
     String executable,
@@ -47,6 +48,7 @@ class ProcessRunner {
     bool includeParentEnvironment = true,
     String? workingDirectory,
     void Function(String line)? onStdoutLine,
+    void Function(String line)? onStderrLine,
     Future<void>? cancel,
   }) async {
     final process = await Process.start(
@@ -65,7 +67,14 @@ class ProcessRunner {
       outBuffer.writeln(line);
       onStdoutLine?.call(line);
     });
-    final err = process.stderr.transform(_decoder).join();
+    final errBuffer = StringBuffer();
+    final errDone = process.stderr
+        .transform(_decoder)
+        .transform(const LineSplitter())
+        .forEach((line) {
+      errBuffer.writeln(line);
+      onStderrLine?.call(line);
+    });
     if (stdin != null) process.stdin.add(utf8.encode(stdin));
     await process.stdin.close().catchError((Object _) {});
 
@@ -84,10 +93,11 @@ class ProcessRunner {
     // Дочірні процеси можуть тримати потоки відкритими: не чекаємо вічно.
     const grace = Duration(seconds: 5);
     await outDone.timeout(grace, onTimeout: () {});
+    await errDone.timeout(grace, onTimeout: () {});
     return ProcessOutput(
       exitCode: exitCode,
       stdout: outBuffer.toString(),
-      stderr: await err.timeout(grace, onTimeout: () => ''),
+      stderr: errBuffer.toString(),
       timedOut: timedOut,
       cancelled: cancelled,
     );
