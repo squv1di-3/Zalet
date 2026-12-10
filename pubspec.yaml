@@ -32,6 +32,8 @@ flutter:
     - assets/catalog.json
     - assets/sfx/
     - assets/music/
+    - assets/prompts/
+    - assets/prompts/formats/
 
   # Ті самі файли ffmpeg бере для субтитрів (assets/fonts).
   fonts:

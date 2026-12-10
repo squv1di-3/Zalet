@@ -7,6 +7,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/panel.dart';
 import 'idea_form.dart';
+import 'script_view.dart';
 
 /// Екран «Створити»: банк ідей ліворуч, вибрана ідея праворуч.
 class CreateScreen extends ConsumerWidget {
@@ -73,13 +74,15 @@ class CreateScreen extends ConsumerWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(width: 300, child: _BankPanel(bank: bank)),
+                SizedBox(width: 260, child: _BankPanel(bank: bank)),
                 const SizedBox(width: 16),
-                Expanded(
-                  child: selected == null
-                      ? const _Empty()
-                      : IdeaForm(key: ValueKey(selected.id), idea: selected),
-                ),
+                if (selected == null)
+                  const Expanded(child: _Empty())
+                else ...[
+                  Expanded(flex: 5, child: IdeaForm(key: ValueKey(selected.id), idea: selected)),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 6, child: ScriptView(key: ValueKey('s${selected.id}'), idea: selected)),
+                ],
               ],
             ),
           ),

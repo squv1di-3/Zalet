@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'script.dart';
+
 /// Формат ролика. [name] — це ж ім'я файлу шаблону в `prompts/formats/`.
 enum IdeaFormat {
   meme('Мем'),
@@ -49,6 +51,7 @@ class Idea {
     this.durationSec = 30,
     this.people = 1,
     this.location = '',
+    this.script,
   });
 
   factory Idea.create([DateTime? now]) {
@@ -69,6 +72,10 @@ class Idea {
       durationSec: (json['duration'] as num?)?.toInt() ?? 30,
       people: (json['people'] as num?)?.toInt() ?? 1,
       location: json['location'] as String? ?? '',
+      script: switch (json['script']) {
+        final Map<String, Object?> s => Script.fromJson(s),
+        _ => null,
+      },
     );
   }
 
@@ -81,6 +88,9 @@ class Idea {
   final int durationSec;
   final int people;
   final String location;
+
+  /// Сценарій від Claude, якщо вже згенерований.
+  final Script? script;
 
   /// Назва для списку: перший рядок тексту.
   String get title {
@@ -98,6 +108,7 @@ class Idea {
     int? durationSec,
     int? people,
     String? location,
+    Script? script,
   }) => Idea(
     id: id,
     createdAt: createdAt,
@@ -108,6 +119,7 @@ class Idea {
     durationSec: durationSec ?? this.durationSec,
     people: people ?? this.people,
     location: location ?? this.location,
+    script: script ?? this.script,
   );
 
   Map<String, Object?> toJson() => {
@@ -120,5 +132,6 @@ class Idea {
     'duration': durationSec,
     'people': people,
     'location': location,
+    'script': ?script?.toJson(),
   };
 }

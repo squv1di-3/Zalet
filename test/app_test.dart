@@ -9,6 +9,7 @@ import 'package:zalet/models/app_settings.dart';
 import 'package:zalet/models/catalog.dart';
 import 'package:zalet/models/edit_plan.dart';
 import 'package:zalet/models/project.dart';
+import 'package:zalet/models/script.dart';
 import 'package:zalet/models/transcript.dart';
 import 'package:zalet/features/montage/player_state.dart';
 import 'package:zalet/services/tool_check.dart';
@@ -296,6 +297,8 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('idea-text')), 'Кіт-репортер');
     await tester.pumpAndSettle();
     await tester.tap(find.text('POV'));
+    await tester.ensureVisible(find.text('Кухня')); // форма прокручується
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Кухня'));
     await tester.pumpAndSettle();
     expect(find.text('Кіт-репортер'), findsNWidgets(2)); // у банку й у полі
@@ -309,6 +312,37 @@ void main() {
     await tester.tap(find.text('Скасувати'));
     await tester.pumpAndSettle();
     expect(find.text('Ідей: 1'), findsOneWidget);
+    // Панель сценарію поки порожня.
+    expect(find.text('Згенерувати сценарій'), findsOneWidget);
+    expect(find.text('Шаблон «POV»'), findsOneWidget);
+
+    // Готовий сценарій: хуки, сцени, заклик.
+    final container = ProviderScope.containerOf(tester.element(find.text('Згенерувати сценарій')));
+    final id = container.read(ideaControllerProvider).value!.selectedId!;
+    container.read(ideaControllerProvider.notifier).edit(
+          id,
+          (i) => i.copyWith(
+            script: Script(
+              title: 'Ексклюзив з кухні',
+              hooks: const ['перший хук', 'другий хук', 'третій хук'],
+              scenes: const [Scene(number: 1, startSec: 0, endSec: 2, action: 'КІТ: Пояснюй.')],
+              cta: 'Підпишись',
+              createdAt: DateTime(2026, 12, 11),
+            ),
+          ),
+        );
+    await tester.pumpAndSettle();
+    expect(find.text('Ексклюзив з кухні'), findsOneWidget);
+    expect(find.text('Сцена 1 · 0–2 с'), findsOneWidget);
+    expect(find.text('CTA: Підпишись'), findsOneWidget);
+    await tester.tap(find.text('другий хук'));
+    await tester.pumpAndSettle();
+    expect(container.read(ideaControllerProvider).value!.selected!.script!.hook, 1);
+    await tester.tap(find.text('Згенерувати заново'));
+    await tester.pumpAndSettle();
+    expect(find.text('Написати новий сценарій?'), findsOneWidget);
+    await tester.tap(find.text('Лишити'));
+    await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1)); // таймер збереження
   });
 
