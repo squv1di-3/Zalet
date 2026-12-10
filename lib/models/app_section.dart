@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 enum AppSection {
-  create('Створити', Icons.auto_awesome_outlined, ready: false),
+  create('Створити', Icons.auto_awesome_outlined, ready: true),
   contentPlan('Контент-план', Icons.calendar_month_outlined, ready: false),
   montage('Монтаж', Icons.movie_creation_outlined, ready: true),
   publish('Публікація', Icons.send_outlined, ready: false),

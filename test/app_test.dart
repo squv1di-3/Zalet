@@ -13,6 +13,7 @@ import 'package:zalet/models/transcript.dart';
 import 'package:zalet/features/montage/player_state.dart';
 import 'package:zalet/services/tool_check.dart';
 import 'package:zalet/services/renderer.dart';
+import 'package:zalet/state/create_controller.dart';
 import 'package:zalet/state/plan_controller.dart';
 import 'package:zalet/state/render_controller.dart';
 import 'package:zalet/state/project_controller.dart';
@@ -76,6 +77,12 @@ final demoSession = ProjectSession(
   savedAt: DateTime(2026, 12, 10, 14, 32, 5),
 );
 
+/// Банк ідей без диска.
+class FakeIdeas extends IdeaController {
+  @override
+  Future<IdeaBank> build() async => const IdeaBank();
+}
+
 Widget app({
   bool allOk = false,
   ProjectSession? session,
@@ -95,6 +102,7 @@ Widget app({
             }),
         projectListProvider.overrideWith((ref) async => projects),
         projectControllerProvider.overrideWith(() => FakeProject(session)),
+        ideaControllerProvider.overrideWith(FakeIdeas.new),
         transcriptProvider.overrideWith((ref, path) async => transcript),
         planSourceProvider.overrideWith((ref, dir) async => plan),
         resumableRenderProvider.overrideWith((ref) async => resumable),
@@ -274,6 +282,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('готово частин 2 з 5'), findsOneWidget);
     expect(find.text('Продовжити'), findsOneWidget);
+  });
+
+  testWidgets('create screen: bank of ideas and the form', (tester) async {
+    await tester.pumpWidget(app(allOk: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Створити'));
+    await tester.pumpAndSettle();
+    expect(find.text('Запишіть першу ідею'), findsOneWidget);
+
+    await tester.tap(find.text('Записати ідею'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('idea-text')), 'Кіт-репортер');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('POV'));
+    await tester.tap(find.text('Кухня'));
+    await tester.pumpAndSettle();
+    expect(find.text('Кіт-репортер'), findsNWidgets(2)); // у банку й у полі
+    expect(find.textContaining('POV · Абсурд'), findsOneWidget);
+    final location = tester.widget<TextField>(find.byKey(const ValueKey('idea-location')));
+    expect(location.controller!.text, 'Кухня');
+
+    await tester.tap(find.byTooltip('Видалити ідею'));
+    await tester.pumpAndSettle();
+    expect(find.text('Видалити ідею?'), findsOneWidget);
+    await tester.tap(find.text('Скасувати'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ідей: 1'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1)); // таймер збереження
   });
 
   testWidgets('menu opens stubs and settings', (tester) async {

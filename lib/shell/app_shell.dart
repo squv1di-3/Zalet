@@ -3,10 +3,12 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/create/create_screen.dart';
 import '../features/montage/montage_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/stubs/stub_screen.dart';
 import '../models/app_section.dart';
+import '../state/create_controller.dart';
 import '../state/project_controller.dart';
 import '../state/providers.dart';
 import 'side_menu.dart';
@@ -32,6 +34,12 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// Перед закриттям вікна зберігаємо проєкт і знімаємо позначку «відкритий».
   Future<AppExitResponse> _beforeExit() async {
     try {
+      // Банк ідей: дописуємо незбережене.
+      await ref.read(ideaControllerProvider.notifier).flush();
+    } on Object {
+      // Не заважаємо закрити програму.
+    }
+    try {
       await ref.read(projectControllerProvider.notifier).close();
     } on Object {
       // Не заважаємо закрити програму; автозбереження вже було.
@@ -55,6 +63,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           const SideMenu(),
           Expanded(
             child: switch (section) {
+              AppSection.create => const CreateScreen(),
               AppSection.montage => const MontageScreen(),
               AppSection.settings => const SettingsScreen(),
               _ => StubScreen(section: section),
