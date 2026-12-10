@@ -1,0 +1,66 @@
+# Збірка ZALET для Windows на GitHub: на цьому ПК немає Visual Studio.
+# Результат — zip з папкою програми (zalet.exe, dll, ресурси):
+#  - артефакт запуску «zalet-windows»;
+#  - пре-реліз «latest-build», який перезаписується кожною збіркою.
+name: Збірка Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.5
+          cache: true
+
+      - name: Залежності
+        run: flutter pub get
+
+      - name: Збірка
+        run: flutter build windows --release
+
+      - name: Zip
+        shell: pwsh
+        run: |
+          $src = 'build/windows/x64/runner/Release'
+          if (-not (Test-Path "$src/zalet.exe")) { Get-ChildItem $src; throw 'zalet.exe не знайдено' }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path "$src/*" -DestinationPath dist/zalet-windows.zip
+          "Розмір: {0:N1} МБ" -f ((Get-Item dist/zalet-windows.zip).Length / 1MB)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zalet-windows
+          path: dist/zalet-windows.zip
+          retention-days: 14
+
+      - name: Пре-реліз latest-build
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "Остання збірка з main ($env:GITHUB_SHA). Розпакуйте й запустіть zalet.exe."
+          gh release view latest-build *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload latest-build dist/zalet-windows.zip --clobber
+            gh release edit latest-build --notes $notes
+          } else {
+            gh release create latest-build dist/zalet-windows.zip --prerelease --title "ZALET — остання збірка" --notes $notes --target $env:GITHUB_SHA
+          }
