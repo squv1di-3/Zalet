@@ -18,6 +18,20 @@ enum Tool {
   bool get isExecutable => exeName != null;
 }
 
+/// Кут кадру для водяного знака.
+enum LogoCorner {
+  topLeft('Зверху ліворуч', top: true, left: true),
+  topRight('Зверху праворуч', top: true, left: false),
+  bottomLeft('Знизу ліворуч', top: false, left: true),
+  bottomRight('Знизу праворуч', top: false, left: false);
+
+  const LogoCorner(this.label, {required this.top, required this.left});
+
+  final String label;
+  final bool top;
+  final bool left;
+}
+
 class AppSettings {
   const AppSettings({
     this.tools = const {},
@@ -25,6 +39,9 @@ class AppSettings {
     this.lastProjectDir = '',
     this.microphone = '',
     this.hashtags = const [],
+    this.logo = '',
+    this.logoCorner = LogoCorner.topLeft,
+    this.logoOpacity = 0.8,
   });
 
   factory AppSettings.fromJson(Map<String, Object?> json) {
@@ -43,6 +60,9 @@ class AppSettings {
       lastProjectDir: text('lastProjectDir'),
       microphone: text('microphone'),
       hashtags: [for (final t in json['hashtags'] as List? ?? const []) '$t'],
+      logo: text('logo'),
+      logoCorner: LogoCorner.values.asNameMap()[json['logoCorner']] ?? LogoCorner.topLeft,
+      logoOpacity: ((json['logoOpacity'] as num?)?.toDouble() ?? 0.8).clamp(0.1, 1.0),
     );
   }
 
@@ -60,6 +80,11 @@ class AppSettings {
   /// Постійні хештеги: додаються до кожного відео.
   final List<String> hashtags;
 
+  /// PNG водяного знака, його кут і непрозорість.
+  final String logo;
+  final LogoCorner logoCorner;
+  final double logoOpacity;
+
   String path(Tool tool) => tools[tool] ?? '';
 
   AppSettings _copy({
@@ -68,13 +93,22 @@ class AppSettings {
     String? lastProjectDir,
     String? microphone,
     List<String>? hashtags,
+    String? logo,
+    LogoCorner? logoCorner,
+    double? logoOpacity,
   }) => AppSettings(
     tools: tools ?? this.tools,
     projectsDir: projectsDir ?? this.projectsDir,
     lastProjectDir: lastProjectDir ?? this.lastProjectDir,
     microphone: microphone ?? this.microphone,
     hashtags: hashtags ?? this.hashtags,
+    logo: logo ?? this.logo,
+    logoCorner: logoCorner ?? this.logoCorner,
+    logoOpacity: logoOpacity ?? this.logoOpacity,
   );
+
+  AppSettings withLogo({String? path, LogoCorner? corner, double? opacity}) =>
+      _copy(logo: path?.trim(), logoCorner: corner, logoOpacity: opacity);
 
   AppSettings withHashtags(List<String> tags) => _copy(hashtags: tags);
 
@@ -93,5 +127,8 @@ class AppSettings {
         'lastProjectDir': lastProjectDir,
         'microphone': microphone,
         'hashtags': hashtags,
+        'logo': logo,
+        'logoCorner': logoCorner.name,
+        'logoOpacity': logoOpacity,
       };
 }

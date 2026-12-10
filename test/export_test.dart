@@ -4,10 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:zalet/models/publication.dart';
 import 'package:zalet/models/reminder.dart';
+import 'package:zalet/models/transcript.dart';
+import 'package:zalet/services/censor.dart';
+import 'package:zalet/services/post_process.dart';
+import 'package:zalet/state/plan_controller.dart';
+import 'package:zalet/state/providers.dart';
 import 'package:zalet/state/export_controller.dart';
 import 'package:zalet/state/publish_controller.dart';
 import 'package:zalet/state/reminder_controller.dart';
 
+import 'fakes.dart';
 import 'publish_fixture.dart';
 
 void main() {
@@ -37,7 +43,7 @@ void main() {
     expect(p.basename(job.folder!), endsWith('_Кіт допит'));
     List<String> files() => Directory(job.folder!).listSync().map((e) => p.basename(e.path)).toList()
       ..sort();
-    expect(files(), ['shorts.mp4', 'shorts.txt', 'tiktok.mp4', 'tiktok.txt']);
+    expect(files(), ['shorts.mp4', 'shorts.txt', 'teaser.mp4', 'tiktok.mp4', 'tiktok.txt']);
     expect(File(p.join(job.folder!, 'tiktok.txt')).readAsStringSync(), 'Допит почався\n\n#zalet');
     expect(renders(), 1);
 
@@ -58,6 +64,56 @@ void main() {
     expect(formatMoment(at), '02.01 о 18:05');
     await f.container.read(reminderProvider.notifier).remove(saved.id);
     expect(await f.container.read(reminderProvider.future), isEmpty);
+  });
+
+  test('watermark and beeps are added in one extra pass', () async {
+    claudeAnswer = (_) => const {'start_sec': 900, 'reason': 'смішно'};
+    final logo = File(p.join(f.root.path, 'logo.png'))..writeAsStringSync('png');
+    f.container.listen(settingsProvider, (_, _) {});
+    await f.container.read(settingsProvider.future);
+    await f.container.read(settingsProvider.notifier).setLogo(path: logo.path, opacity: 0.5);
+    final plan = (await f.container.read(editPlanProvider.future))!;
+    final word = plan.subtitles.first.text.toLowerCase().replaceAll(RegExp(r'[,.!?]'), '');
+    File(p.join(f.root.path, 'profanity.txt')).writeAsStringSync(word);
+    f.container.read(publicationProvider.notifier).edit(
+      (x) => x.copyWith(censor: true, watermark: true),
+    );
+
+    await f.container.read(exportProvider.notifier).export();
+    expect(f.container.read(exportProvider).error, isNull);
+    expect(f.container.read(exportProvider).notes, isEmpty);
+    final post = f.runner.calls.firstWhere((c) => c.contains(logo.path));
+    final graph = post[post.indexOf('-filter_complex') + 1];
+    expect(graph, contains('colorchannelmixer=aa=0.500'));
+    expect(graph, contains('sine=frequency=1000'));
+    // Claude попросив 900-ту секунду: тизер не виходить за кінець відео.
+    expect(
+      f.container.read(publicationProvider).value!.teaserMs,
+      clampTeaser(900000, plan.durationMs),
+    );
+  });
+
+  test('a missing logo is a note, not a failure', () async {
+    f.container.read(publicationProvider.notifier).edit(
+      (x) => x.copyWith(watermark: true, teaser: false),
+    );
+    await f.container.read(exportProvider.notifier).export();
+    final job = f.container.read(exportProvider);
+    expect(job.error, isNull);
+    expect(job.notes.single, contains('логотипа'));
+  });
+
+  test('profanity words, masking and beep ranges', () {
+    final list = parseWordList('# коментар\nсук*\n*йоб*\nбля\n');
+    expect(isProfane('Сука,', list), isTrue);
+    expect(isProfane('зайобаний', list), isTrue);
+    expect(isProfane('рубля', list), isFalse);
+    expect(isProfane('сумка', list), isFalse);
+    expect(maskWord('Слово!'), 'С****!');
+    expect(
+      beepRanges(const [TimeRange(1000, 1300), TimeRange(1350, 1600), TimeRange(30, 200)]),
+      const [TimeRange(0, 280), TimeRange(920, 1680)],
+    );
   });
 
   test('nothing is exported without a platform', () async {

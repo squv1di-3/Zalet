@@ -470,6 +470,12 @@ void main() {
     await tester.pump();
     expect(find.text('Згенерувати ще'), findsOneWidget);
 
+    // Вкладка обробки: усе вимкнене, крім тизера.
+    await tester.tap(find.text('Обробка'));
+    await tester.pump();
+    final switches = tester.widgetList<SwitchListTile>(find.byType(SwitchListTile)).toList();
+    expect([for (final s in switches) s.value], [false, false, true]);
+
     // Вкладка експорту: платформи й «Запланувати».
     await tester.tap(find.text('Експорт'));
     await tester.pump();

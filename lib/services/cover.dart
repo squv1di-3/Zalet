@@ -63,7 +63,7 @@ const _height = 1920.0;
 
 /// Текст обкладинки: найбільший шрифт, за якого слова не рвуться
 /// й рядків не більше чотирьох.
-({TextPainter fill, TextPainter stroke}) _layout(String text, bool accent) {
+({TextPainter fill, TextPainter stroke}) _layout(String text, bool accent, {double largest = 160}) {
   const maxWidth = 920.0;
   final upper = text.trim().toUpperCase();
   final words = upper.split(RegExp(r'\s+'));
@@ -94,7 +94,7 @@ const _height = 1920.0;
     return painter.width <= maxWidth;
   });
 
-  var size = 160.0;
+  var size = largest;
   while (size > 48 && !(wordsFit(size) && build(size, null).computeLineMetrics().length <= 4)) {
     size -= 4;
   }
@@ -138,15 +138,9 @@ void paintCover(
   painters.fill.paint(canvas, offset);
 }
 
-/// PNG 1080×1920.
-Future<List<int>> coverPng({
-  ui.Image? frame,
-  required String text,
-  required CoverPosition position,
-  bool accent = false,
-}) async {
+Future<List<int>> _png(void Function(Canvas canvas) draw) async {
   final recorder = ui.PictureRecorder();
-  paintCover(Canvas(recorder), frame: frame, text: text, position: position, accent: accent);
+  draw(Canvas(recorder));
   final picture = recorder.endRecording();
   final image = await picture.toImage(_width.toInt(), _height.toInt());
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -154,3 +148,22 @@ Future<List<int>> coverPng({
   image.dispose();
   return data!.buffer.asUint8List();
 }
+
+/// Напис на тизері: прозора картинка 1080×1920, яку ffmpeg кладе поверх відео.
+Future<List<int>> teaserOverlayPng(String text) => _png((canvas) {
+  final painters = _layout(text, true, largest: 92);
+  final offset = Offset((_width - painters.fill.width) / 2, 300);
+  painters.stroke.paint(canvas, offset);
+  painters.fill.paint(canvas, offset);
+});
+
+/// PNG 1080×1920.
+Future<List<int>> coverPng({
+  ui.Image? frame,
+  required String text,
+  required CoverPosition position,
+  bool accent = false,
+}) => _png(
+  (canvas) =>
+      paintCover(canvas, frame: frame, text: text, position: position, accent: accent),
+);

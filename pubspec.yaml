@@ -31,6 +31,7 @@ flutter:
   # Каталог ресурсів: Claude посилається тільки на id звідси.
   assets:
     - assets/catalog.json
+    - assets/profanity.txt
     - assets/sfx/
     - assets/music/
     - assets/prompts/

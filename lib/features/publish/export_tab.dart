@@ -156,6 +156,8 @@ class _ExportTabState extends ConsumerState<ExportTab> {
                     style: const TextStyle(color: AppColors.teal),
                   ),
                   SelectableText(job.folder!, style: muted),
+                  for (final note in job.notes)
+                    Text(note, style: const TextStyle(color: AppColors.orange)),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,

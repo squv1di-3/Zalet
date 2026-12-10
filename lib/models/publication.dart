@@ -55,6 +55,11 @@ class Publication {
     this.coverPosition = CoverPosition.center,
     this.coverAccent = false,
     this.platforms = const {...PublishPlatform.values},
+    this.censor = false,
+    this.censorSkip = const {},
+    this.watermark = false,
+    this.teaser = true,
+    this.teaserMs,
   });
 
   factory Publication.fromJson(Map<String, Object?> json) {
@@ -87,6 +92,11 @@ class Publication {
         },
         _ => {...PublishPlatform.values},
       },
+      censor: json['censor'] == true,
+      censorSkip: {for (final v in json['censorSkip'] as List? ?? const []) (v as num).toInt()},
+      watermark: json['watermark'] == true,
+      teaser: json['teaser'] != false,
+      teaserMs: (json['teaserMs'] as num?)?.toInt(),
     );
   }
 
@@ -109,6 +119,17 @@ class Publication {
 
   /// Для яких платформ робити файли.
   final Set<PublishPlatform> platforms;
+
+  /// Обробка перед експортом: усе вимкнене, крім тизера.
+  final bool censor;
+
+  /// Знайдені слова (за часом початку), які людина вирішила не запікувати.
+  final Set<int> censorSkip;
+  final bool watermark;
+  final bool teaser;
+
+  /// З якої мілісекунди тизер; null — ще не вибрано.
+  final int? teaserMs;
 
   String get coverText => cover >= 0 && cover < coverTexts.length ? coverTexts[cover] : '';
 
@@ -146,6 +167,11 @@ class Publication {
     CoverPosition? coverPosition,
     bool? coverAccent,
     Set<PublishPlatform>? platforms,
+    bool? censor,
+    Set<int>? censorSkip,
+    bool? watermark,
+    bool? teaser,
+    int? Function()? teaserMs,
   }) => Publication(
     captions: captions ?? this.captions,
     style: style ?? this.style,
@@ -156,6 +182,11 @@ class Publication {
     coverPosition: coverPosition ?? this.coverPosition,
     coverAccent: coverAccent ?? this.coverAccent,
     platforms: platforms ?? this.platforms,
+    censor: censor ?? this.censor,
+    censorSkip: censorSkip ?? this.censorSkip,
+    watermark: watermark ?? this.watermark,
+    teaser: teaser ?? this.teaser,
+    teaserMs: teaserMs == null ? this.teaserMs : teaserMs(),
   );
 
   Map<String, Object?> toJson() => {
@@ -172,5 +203,10 @@ class Publication {
     'coverPosition': coverPosition.name,
     'coverAccent': coverAccent,
     'platforms': [for (final platform in platforms) platform.name],
+    'censor': censor,
+    'censorSkip': censorSkip.toList(),
+    'watermark': watermark,
+    'teaser': teaser,
+    'teaserMs': teaserMs,
   };
 }
