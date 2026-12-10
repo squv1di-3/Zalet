@@ -7,6 +7,7 @@ import 'package:zalet/models/app_settings.dart';
 import 'package:zalet/models/catalog.dart';
 import 'package:zalet/models/edit_plan.dart';
 import 'package:zalet/services/settings_store.dart';
+import 'package:zalet/state/blur_controller.dart';
 import 'package:zalet/state/plan_controller.dart';
 import 'package:zalet/state/processing.dart';
 import 'package:zalet/state/project_controller.dart';
@@ -42,6 +43,7 @@ class PublishFixture {
         claudeWorkDirProvider.overrideWithValue(p.join(root.path, 'claude')),
         promptDefaultsProvider.overrideWithValue((name) async => ''),
         subtitleFontProvider.overrideWith((ref) async => const [1]),
+        blurScriptProvider.overrideWithValue(() async => '# скрипт'),
         wordDefaultsProvider.overrideWithValue(() async => '# тест\nдопит*\n'),
         catalogProvider.overrideWith(
           (ref) async => Catalog.parse(File('assets/catalog.json').readAsStringSync()),

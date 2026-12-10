@@ -76,6 +76,8 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
   Future<void> setLogo({String? path, LogoCorner? corner, double? opacity}) =>
       _apply((s) => s.withLogo(path: path, corner: corner, opacity: opacity));
 
+  Future<void> setPython(String path) => _apply((s) => s.withPython(path));
+
   /// Повертає знайдений шлях або null.
   Future<String?> detect(Tool tool) async {
     final current = state.value ?? await future;

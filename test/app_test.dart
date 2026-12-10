@@ -474,7 +474,8 @@ void main() {
     await tester.tap(find.text('Обробка'));
     await tester.pump();
     final switches = tester.widgetList<SwitchListTile>(find.byType(SwitchListTile)).toList();
-    expect([for (final s in switches) s.value], [false, false, true]);
+    // Мат, розмиття, водяний знак — вимкнені; тизер увімкнений.
+    expect([for (final s in switches) s.value], [false, false, false, true]);
 
     // Вкладка експорту: платформи й «Запланувати».
     await tester.tap(find.text('Експорт'));

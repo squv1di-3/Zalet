@@ -60,6 +60,8 @@ class Publication {
     this.watermark = false,
     this.teaser = true,
     this.teaserMs,
+    this.blur = false,
+    this.blurSkip = const {},
   });
 
   factory Publication.fromJson(Map<String, Object?> json) {
@@ -97,6 +99,8 @@ class Publication {
       watermark: json['watermark'] == true,
       teaser: json['teaser'] != false,
       teaserMs: (json['teaserMs'] as num?)?.toInt(),
+      blur: json['blur'] == true,
+      blurSkip: {for (final v in json['blurSkip'] as List? ?? const []) (v as num).toInt()},
     );
   }
 
@@ -127,6 +131,11 @@ class Publication {
   final Set<int> censorSkip;
   final bool watermark;
   final bool teaser;
+
+  final bool blur;
+
+  /// Знайдені обличчя й номери, які не треба розмивати.
+  final Set<int> blurSkip;
 
   /// З якої мілісекунди тизер; null — ще не вибрано.
   final int? teaserMs;
@@ -172,6 +181,8 @@ class Publication {
     bool? watermark,
     bool? teaser,
     int? Function()? teaserMs,
+    bool? blur,
+    Set<int>? blurSkip,
   }) => Publication(
     captions: captions ?? this.captions,
     style: style ?? this.style,
@@ -187,6 +198,8 @@ class Publication {
     watermark: watermark ?? this.watermark,
     teaser: teaser ?? this.teaser,
     teaserMs: teaserMs == null ? this.teaserMs : teaserMs(),
+    blur: blur ?? this.blur,
+    blurSkip: blurSkip ?? this.blurSkip,
   );
 
   Map<String, Object?> toJson() => {
@@ -208,5 +221,7 @@ class Publication {
     'watermark': watermark,
     'teaser': teaser,
     'teaserMs': teaserMs,
+    'blur': blur,
+    'blurSkip': blurSkip.toList(),
   };
 }

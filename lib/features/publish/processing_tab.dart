@@ -15,6 +15,7 @@ import '../../state/providers.dart';
 import '../../state/publish_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/panel.dart';
+import 'blur_section.dart';
 
 const _muted = TextStyle(fontSize: 12, color: AppColors.textMuted);
 
@@ -203,6 +204,8 @@ class _ProcessingTabState extends ConsumerState<ProcessingTab> {
                 ),
               ),
         ],
+        const Divider(height: 24),
+        BlurSection(publication: publication),
       ],
     );
   }

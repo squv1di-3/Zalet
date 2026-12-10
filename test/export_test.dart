@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:zalet/models/reminder.dart';
 import 'package:zalet/models/transcript.dart';
 import 'package:zalet/services/censor.dart';
 import 'package:zalet/services/post_process.dart';
+import 'package:zalet/state/blur_controller.dart';
 import 'package:zalet/state/plan_controller.dart';
 import 'package:zalet/state/providers.dart';
 import 'package:zalet/state/export_controller.dart';
@@ -101,6 +103,54 @@ void main() {
     final job = f.container.read(exportProvider);
     expect(job.error, isNull);
     expect(job.notes.single, contains('логотипа'));
+  });
+
+  test('blur: the list comes first, the main face is left alone', () async {
+    f.container.listen(blurProvider, (_, _) {});
+    f.container.read(publicationProvider.notifier).edit(
+      (x) => x.copyWith(blur: true, teaser: false),
+    );
+    await f.container.read(exportProvider.notifier).export();
+    expect(f.container.read(exportProvider).error, contains('Знайти обличчя й номери'));
+
+    f.runner.handler = (exe, args, onLine) {
+      if (!exe.startsWith('python')) return fakeMedia(exe, args, onLine);
+      onLine?.call('progress=50');
+      if (args.contains('detect')) {
+        final at = args.indexOf('detect');
+        File(args[at + 2])
+          ..createSync(recursive: true)
+          ..writeAsStringSync(
+            jsonEncode({
+              'key': args[at + 3],
+              'tracks': [
+                for (final (id, kind, size) in [(0, 'face', 300), (1, 'face', 60), (2, 'plate', 40)])
+                  {
+                    'id': id,
+                    'kind': kind,
+                    'from_ms': 0,
+                    'to_ms': 900,
+                    'boxes': [
+                      [0, 10, 10, size, size],
+                    ],
+                  },
+              ],
+            }),
+          );
+      } else {
+        File(args[args.indexOf('apply') + 3]).writeAsStringSync('blurred');
+      }
+      return out('');
+    };
+    await f.container.read(blurProvider.notifier).detect();
+    expect(f.container.read(blurProvider).error, isNull);
+    expect(f.container.read(publicationProvider).value!.blurSkip, {0});
+
+    await f.container.read(exportProvider.notifier).export();
+    final job = f.container.read(exportProvider);
+    expect(job.error, isNull);
+    expect(f.runner.calls.firstWhere((c) => c.contains('apply')).last, '1,2');
+    expect(File(p.join(job.folder!, 'tiktok.mp4')).readAsStringSync(), 'blurred');
   });
 
   test('profanity words, masking and beep ranges', () {

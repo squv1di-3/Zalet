@@ -32,6 +32,7 @@ flutter:
   assets:
     - assets/catalog.json
     - assets/profanity.txt
+    - assets/tools/
     - assets/sfx/
     - assets/music/
     - assets/prompts/

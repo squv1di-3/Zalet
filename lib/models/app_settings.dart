@@ -42,6 +42,7 @@ class AppSettings {
     this.logo = '',
     this.logoCorner = LogoCorner.topLeft,
     this.logoOpacity = 0.8,
+    this.python = '',
   });
 
   factory AppSettings.fromJson(Map<String, Object?> json) {
@@ -61,6 +62,7 @@ class AppSettings {
       microphone: text('microphone'),
       hashtags: [for (final t in json['hashtags'] as List? ?? const []) '$t'],
       logo: text('logo'),
+      python: text('python'),
       logoCorner: LogoCorner.values.asNameMap()[json['logoCorner']] ?? LogoCorner.topLeft,
       logoOpacity: ((json['logoOpacity'] as num?)?.toDouble() ?? 0.8).clamp(0.1, 1.0),
     );
@@ -85,6 +87,9 @@ class AppSettings {
   final LogoCorner logoCorner;
   final double logoOpacity;
 
+  /// python.exe для розмиття облич; порожньо — той, що в PATH.
+  final String python;
+
   String path(Tool tool) => tools[tool] ?? '';
 
   AppSettings _copy({
@@ -96,6 +101,7 @@ class AppSettings {
     String? logo,
     LogoCorner? logoCorner,
     double? logoOpacity,
+    String? python,
   }) => AppSettings(
     tools: tools ?? this.tools,
     projectsDir: projectsDir ?? this.projectsDir,
@@ -105,7 +111,10 @@ class AppSettings {
     logo: logo ?? this.logo,
     logoCorner: logoCorner ?? this.logoCorner,
     logoOpacity: logoOpacity ?? this.logoOpacity,
+    python: python ?? this.python,
   );
+
+  AppSettings withPython(String path) => _copy(python: path.trim());
 
   AppSettings withLogo({String? path, LogoCorner? corner, double? opacity}) =>
       _copy(logo: path?.trim(), logoCorner: corner, logoOpacity: opacity);
@@ -128,6 +137,7 @@ class AppSettings {
         'microphone': microphone,
         'hashtags': hashtags,
         'logo': logo,
+        'python': python,
         'logoCorner': logoCorner.name,
         'logoOpacity': logoOpacity,
       };

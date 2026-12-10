@@ -50,6 +50,8 @@ class SettingsScreen extends ConsumerWidget {
                   _ProjectsDirRow(dir: settings.projectsDir),
                   const SizedBox(height: 12),
                   _HashtagsRow(tags: settings.hashtags),
+                  const SizedBox(height: 12),
+                  _PythonRow(path: settings.python),
                 ],
               ),
             ),
@@ -260,6 +262,35 @@ class _HashtagsRow extends ConsumerWidget {
             context,
             () => ref.read(settingsProvider.notifier).setHashtags(parseHashtags(value)),
           ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PythonRow extends ConsumerWidget {
+  const _PythonRow({required this.path});
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Python', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        const Text(
+          'Потрібен лише для розмиття облич і номерів (з бібліотекою OpenCV). '
+          'Порожньо — той, що знайдеться сам.',
+          style: TextStyle(color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 10),
+        _PathField(
+          value: path,
+          hint: r'C:\Python\python.exe',
+          onCommit: (value) =>
+              _guard(context, () => ref.read(settingsProvider.notifier).setPython(value)),
         ),
       ],
     ),

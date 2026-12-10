@@ -15,6 +15,7 @@ import '../services/cover.dart';
 import '../services/media_tools.dart';
 import '../services/post_process.dart';
 import '../services/teaser_prompt.dart';
+import 'blur_controller.dart';
 import '../services/renderer.dart';
 import 'cover_controller.dart' show kCoverFile;
 import 'plan_controller.dart';
@@ -123,9 +124,24 @@ class ExportController extends Notifier<ExportJob> {
 
       final notes = <String>[];
       final hits = await activeHits(ref);
+      List<int> blurred = const [];
+      if (publication.blur) {
+        ref.invalidate(blurTracksProvider);
+        final tracks = await ref.read(blurTracksProvider.future);
+        if (tracks == null) {
+          throw const MediaException(
+            'Увімкнене розмиття: спершу натисніть «Знайти обличчя й номери» на вкладці '
+            '«Обробка» й перевірте список.',
+          );
+        }
+        blurred = [
+          for (final t in tracks)
+            if (!publication.blurSkip.contains(t.id)) t.id,
+        ];
+      }
       state = const ExportJob(busy: true, message: 'Рендер відео');
       final rendered = await master(maskPlan(plan, hits));
-      final video = await _process(plan, rendered, hits, notes);
+      final video = await _process(plan, await _blur(rendered, blurred), hits, notes);
 
       state = const ExportJob(busy: true, message: 'Складаю папку публікації');
       final folder = publishFolder(session.dir, session.project.name, DateTime.now());
@@ -173,6 +189,33 @@ class ExportController extends Notifier<ExportJob> {
       }
       _cancel = null;
     }
+  }
+
+  /// Розмиває вибрані обличчя й номери. Без вибраних повертає те саме відео.
+  Future<String> _blur(String video, List<int> ids) async {
+    if (ids.isEmpty) return video;
+    final session = ref.read(projectControllerProvider)!;
+    final settings = await ref.read(settingsProvider.future);
+    const message = 'Розмиваю обличчя й номери';
+    state = const ExportJob(busy: true, message: message);
+    final output = p.join(renderRoot(session), 'blurred.mp4');
+    await runBlurScript(
+      ref,
+      [
+        'apply',
+        video,
+        blurTracksPath(session),
+        '$output.part',
+        settings.path(Tool.ffmpeg),
+        ids.join(','),
+      ],
+      cancel: _cancel?.future,
+      onProgress: (v) =>
+          state = ExportJob(busy: true, message: '$message: ${(v * 100).round()}%'),
+    );
+    await MediaTools.deleteQuietly(output);
+    await File('$output.part').rename(output);
+    return output;
   }
 
   /// Логотип і «біп» поверх готового відео. Без них повертає його ж.
