@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:zalet/features/create/teleprompter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zalet/app.dart';
@@ -78,6 +80,9 @@ final demoSession = ProjectSession(
   savedAt: DateTime(2026, 12, 10, 14, 32, 5),
 );
 
+/// Виклики повного екрана з телесуфлера.
+final fullScreen = <bool>[];
+
 /// Банк ідей без диска.
 class FakeIdeas extends IdeaController {
   @override
@@ -104,6 +109,7 @@ Widget app({
         projectListProvider.overrideWith((ref) async => projects),
         projectControllerProvider.overrideWith(() => FakeProject(session)),
         ideaControllerProvider.overrideWith(FakeIdeas.new),
+        fullScreenProvider.overrideWithValue((on) async => fullScreen.add(on)),
         transcriptProvider.overrideWith((ref, path) async => transcript),
         planSourceProvider.overrideWith((ref, dir) async => plan),
         resumableRenderProvider.overrideWith((ref) async => resumable),
@@ -338,6 +344,37 @@ void main() {
     await tester.tap(find.text('другий хук'));
     await tester.pumpAndSettle();
     expect(container.read(ideaControllerProvider).value!.selected!.script!.hook, 1);
+    // Шот-лист: галочка зберігається.
+    await tester.tap(find.text('Шот-лист 0/1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    expect(container.read(ideaControllerProvider).value!.selected!.script!.done, {1});
+    expect(find.text('Шот-лист 1/1'), findsOneWidget);
+
+    // Телесуфлер: пробіл — старт і пауза, стрілки — швидкість, Esc — вихід.
+    await tester.tap(find.text('Телесуфлер'));
+    await tester.pumpAndSettle();
+    expect(find.text('другий хук'), findsOneWidget);
+    expect(find.text('КІТ: Пояснюй.'), findsOneWidget);
+    final scroll = tester.widget<SingleChildScrollView>(find.byType(SingleChildScrollView).last).controller!;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(find.text('Швидкість 70'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(scroll.offset, closeTo(70, 8));
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    final stopped = scroll.offset;
+    await tester.pump(const Duration(seconds: 1));
+    expect(scroll.offset, stopped);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Швидкість'), findsNothing);
+    expect(fullScreen, [true, false]);
+
     await tester.tap(find.text('Згенерувати заново'));
     await tester.pumpAndSettle();
     expect(find.text('Написати новий сценарій?'), findsOneWidget);

@@ -60,6 +60,7 @@ class Script {
     required this.createdAt,
     this.model,
     this.hook = 0,
+    this.done = const {},
   });
 
   factory Script.fromJson(Map<String, Object?> json) {
@@ -79,6 +80,7 @@ class Script {
       createdAt: DateTime.tryParse('${json['createdAt']}') ?? DateTime.now(),
       model: json['model'] as String?,
       hook: ((json['hook'] as num?)?.toInt() ?? 0).clamp(0, hooks.isEmpty ? 0 : hooks.length - 1),
+      done: {for (final n in json['done'] as List? ?? const []) if (n is num) n.toInt()},
     );
   }
 
@@ -96,11 +98,14 @@ class Script {
   /// Вибраний хук.
   final int hook;
 
+  /// Номери вже знятих сцен (галочки в шот-листі).
+  final Set<int> done;
+
   bool get isValid => hooks.isNotEmpty && scenes.isNotEmpty;
 
   String? get chosenHook => hooks.isEmpty ? null : hooks[hook];
 
-  Script copyWith({int? hook, String? model, DateTime? createdAt}) => Script(
+  Script copyWith({int? hook, String? model, DateTime? createdAt, Set<int>? done}) => Script(
     title: title,
     hooks: hooks,
     scenes: scenes,
@@ -108,12 +113,14 @@ class Script {
     createdAt: createdAt ?? this.createdAt,
     model: model ?? this.model,
     hook: hook ?? this.hook,
+    done: done ?? this.done,
   );
 
   Map<String, Object?> toJson() => {
     'title': title,
     'hooks': hooks,
     'hook': hook,
+    'done': done.toList()..sort(),
     'scenes': [for (final s in scenes) s.toJson()],
     'cta': cta,
     'createdAt': createdAt.toIso8601String(),

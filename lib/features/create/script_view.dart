@@ -11,6 +11,8 @@ import '../../state/script_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/panel.dart';
+import 'shot_list.dart';
+import 'teleprompter.dart';
 
 /// Права панель: кнопка генерації та сценарій вибраної ідеї.
 class ScriptView extends ConsumerWidget {
@@ -129,10 +131,65 @@ class ScriptView extends ConsumerWidget {
                       style: TextStyle(color: AppColors.textMuted),
                     ),
                   )
-                : _ScriptBody(idea: idea, script: script),
+                : _Tabs(idea: idea, script: script),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// «Сценарій» і «Шот-лист» під однією кнопкою телесуфлера.
+class _Tabs extends StatefulWidget {
+  const _Tabs({required this.idea, required this.script});
+
+  final Idea idea;
+  final Script script;
+
+  @override
+  State<_Tabs> createState() => _TabsState();
+}
+
+class _TabsState extends State<_Tabs> {
+  var _shots = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final script = widget.script;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: [
+                const ButtonSegment(value: false, label: Text('Сценарій')),
+                ButtonSegment(
+                  value: true,
+                  label: Text('Шот-лист ${script.done.length}/${script.scenes.length}'),
+                ),
+              ],
+              selected: {_shots},
+              onSelectionChanged: (v) => setState(() => _shots = v.first),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => Teleprompter.open(context, script),
+              icon: const Icon(Icons.slideshow_outlined, size: 18),
+              label: const Text('Телесуфлер'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: _shots
+              ? ShotList(idea: widget.idea, script: script)
+              : _ScriptBody(idea: widget.idea, script: script),
+        ),
+      ],
     );
   }
 }
