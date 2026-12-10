@@ -375,6 +375,8 @@ void main() {
     expect(find.textContaining('Швидкість'), findsNothing);
     expect(fullScreen, [true, false]);
 
+    expect(find.text('Змонтувати'), findsOneWidget);
+
     await tester.tap(find.text('Згенерувати заново'));
     await tester.pumpAndSettle();
     expect(find.text('Написати новий сценарій?'), findsOneWidget);

@@ -52,6 +52,7 @@ class Idea {
     this.people = 1,
     this.location = '',
     this.script,
+    this.projectDir,
   });
 
   factory Idea.create([DateTime? now]) {
@@ -76,6 +77,7 @@ class Idea {
         final Map<String, Object?> s => Script.fromJson(s),
         _ => null,
       },
+      projectDir: json['projectDir'] as String?,
     );
   }
 
@@ -91,6 +93,9 @@ class Idea {
 
   /// Сценарій від Claude, якщо вже згенерований.
   final Script? script;
+
+  /// Папка проєкту монтажу, створеного кнопкою «Змонтувати».
+  final String? projectDir;
 
   /// Назва для списку: перший рядок тексту.
   String get title {
@@ -109,6 +114,7 @@ class Idea {
     int? people,
     String? location,
     Script? script,
+    String? projectDir,
   }) => Idea(
     id: id,
     createdAt: createdAt,
@@ -120,6 +126,7 @@ class Idea {
     people: people ?? this.people,
     location: location ?? this.location,
     script: script ?? this.script,
+    projectDir: projectDir ?? this.projectDir,
   );
 
   Map<String, Object?> toJson() => {
@@ -133,5 +140,6 @@ class Idea {
     'people': people,
     'location': location,
     'script': ?script?.toJson(),
+    'projectDir': ?projectDir,
   };
 }

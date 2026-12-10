@@ -1,6 +1,7 @@
 import '../models/catalog.dart';
 import '../models/edit_plan.dart';
 import '../models/project.dart';
+import '../models/script.dart';
 import '../models/transcript.dart';
 
 /// Промпт і схема відповіді для Claude. Claude отримує тільки текст:
@@ -39,6 +40,24 @@ String phrasesOf(Transcript transcript) {
   return lines.join('\n');
 }
 
+const _scriptRule = '''
+11. Є сценарій (нижче): розстав segments у порядку його сцен, а не в порядку зйомки.
+    Для кожної сцени вибери найкращий дубль; слова в кліпах можуть трохи відрізнятися.
+    Почни з вибраного хука, якщо його записано. Кліпи без мови став туди, де вони
+    пасують за сценою (назва кліпу може підказати). Сцену, якої немає в кліпах,
+    пропусти й напиши про це в notes. Текст на екрані зі сценарію — лише довідка.
+''';
+
+String _scriptText(Script script) => [
+      'Сценарій «${script.title}»:',
+      if (script.chosenHook != null) 'Хук: ${script.chosenHook}',
+      for (final s in script.scenes)
+        'Сцена ${s.number} (${s.timing}): ${s.action.replaceAll('\n', ' / ')}'
+            '${s.shot.isEmpty ? '' : ' [кадр: ${s.shot}]'}'
+            '${s.screenText.isEmpty ? '' : ' [на екрані: ${s.screenText}]'}',
+      if (script.cta.isNotEmpty) 'Заклик наприкінці: ${script.cta}',
+    ].join('\n');
+
 String buildEditPrompt({
   required Project project,
   required Map<String, Transcript> transcripts,
@@ -65,6 +84,8 @@ String buildEditPrompt({
     clips.writeln();
   }
 
+  final script = project.script;
+
   return '''
 Ти — монтажер коротких вертикальних відео (TikTok, Reels, Shorts) українською.
 Нижче сирі кліпи одного ролика: розпізнаний текст із часом у секундах від початку кліпу.
@@ -90,7 +111,7 @@ String buildEditPrompt({
 9. music — id однієї фонової мелодії під настрій ролика або "" без музики.
    Програма сама робить її тихішою, поки людина говорить.
 10. notes — 1–3 речення українською: що зроблено й чому.
-
+${script == null ? '' : _scriptRule}
 Темп: ${_tempoRule(project.tempo)}
 
 Ефекти:
@@ -102,7 +123,7 @@ ${sfx.isEmpty ? '(немає)' : sfx.map(item).join('\n')}
 Музика:
 ${music.isEmpty ? '(немає)' : music.map(item).join('\n')}
 
-Кліпи в порядку зйомки:
+${script == null ? '' : '${_scriptText(script)}\n\n'}Кліпи в порядку зйомки:
 
 $clips''';
 }

@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/app_section.dart';
 import '../../models/idea.dart';
 import '../../models/script.dart';
 import '../../state/create_controller.dart';
+import '../../state/project_controller.dart';
+import '../../state/providers.dart';
 import '../../state/script_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
@@ -140,18 +143,43 @@ class ScriptView extends ConsumerWidget {
 }
 
 /// «Сценарій» і «Шот-лист» під однією кнопкою телесуфлера.
-class _Tabs extends StatefulWidget {
+class _Tabs extends ConsumerStatefulWidget {
   const _Tabs({required this.idea, required this.script});
 
   final Idea idea;
   final Script script;
 
   @override
-  State<_Tabs> createState() => _TabsState();
+  ConsumerState<_Tabs> createState() => _TabsState();
 }
 
-class _TabsState extends State<_Tabs> {
+class _TabsState extends ConsumerState<_Tabs> {
   var _shots = false;
+  var _opening = false;
+
+  /// Проєкт монтажу зі сценарієм усередині.
+  Future<void> _montage() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final idea = widget.idea;
+    final ideas = ref.read(ideaControllerProvider.notifier);
+    final section = ref.read(sectionProvider.notifier);
+    final projects = ref.read(projectControllerProvider.notifier);
+    final script = widget.script;
+    setState(() => _opening = true);
+    try {
+      final dir = await projects.openForScript(
+        idea.projectDir,
+        script.title.isEmpty ? idea.title : script.title,
+        script,
+      );
+      ideas.edit(idea.id, (i) => i.copyWith(projectDir: dir));
+      section.select(AppSection.montage);
+    } on Exception catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Не вдалося відкрити монтаж: $e')));
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -180,6 +208,11 @@ class _TabsState extends State<_Tabs> {
               onPressed: () => Teleprompter.open(context, script),
               icon: const Icon(Icons.slideshow_outlined, size: 18),
               label: const Text('Телесуфлер'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _opening ? null : _montage,
+              icon: const Icon(Icons.movie_creation_outlined, size: 18),
+              label: const Text('Змонтувати'),
             ),
           ],
         ),

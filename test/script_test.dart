@@ -4,13 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:zalet/models/app_settings.dart';
+import 'package:zalet/models/catalog.dart';
 import 'package:zalet/models/idea.dart';
+import 'package:zalet/models/project.dart';
 import 'package:zalet/models/script.dart';
+import 'package:zalet/services/edit_prompt.dart';
+import 'package:zalet/services/project_store.dart';
 import 'package:zalet/services/prompt_files.dart';
 import 'package:zalet/services/script_prompt.dart';
 import 'package:zalet/services/settings_store.dart';
 import 'package:zalet/state/create_controller.dart';
 import 'package:zalet/state/plan_controller.dart';
+import 'package:zalet/state/project_controller.dart';
 import 'package:zalet/state/providers.dart';
 import 'package:zalet/state/script_controller.dart';
 
@@ -98,6 +103,18 @@ void main() {
     expect(back.scenes.first.screenText, 'Ексклюзив');
   });
 
+  test('the montage request follows the script only when there is one', () {
+    String prompt(Project project) =>
+        buildEditPrompt(project: project, transcripts: const {}, catalog: const Catalog([]));
+    final script = Script.fromJson(reply).copyWith(hook: 1);
+    final with_ = prompt(Project.create('p', script: script));
+    expect(with_, contains('у порядку його сцен'));
+    expect(with_, contains('Хук: Кіт вимагає відповідей'));
+    expect(with_, contains('Сцена 2 (2–7.5 с): Холодильник гуде.'));
+    expect(prompt(Project.create('p')), isNot(contains('Сценарій')));
+    expect(Project.fromJson(Project.create('p', script: script).toJson()).script!.hook, 1);
+  });
+
   group('controller', () {
     late ProviderContainer c;
     late FakeRunner runner;
@@ -146,6 +163,22 @@ void main() {
       expect(runner.lastStdin, contains('Кота звуть Борис'));
       expect(runner.lastStdin, contains('Формат «Скетч»'));
       expect(c.read(scriptControllerProvider).busyId, isNull);
+    });
+
+    test('«Змонтувати» creates the project once and keeps its script fresh', () async {
+      c.listen(projectControllerProvider, (_, _) {});
+      final projects = c.read(projectControllerProvider.notifier);
+      final script = Script.fromJson(reply);
+      final dir = await projects.openForScript(null, 'Кіт: інтерв’ю?', script);
+      expect(p.basename(dir), startsWith('Кіт_ інтерв’ю_-'));
+      expect((await const ProjectStore().load(dir))!.script!.title, script.title);
+      await projects.close();
+
+      final again = await projects.openForScript(dir, 'інша назва', script.copyWith(hook: 2));
+      expect(again, dir);
+      expect(c.read(projectControllerProvider)!.project.name, 'Кіт: інтерв’ю?');
+      await projects.close();
+      expect((await const ProjectStore().load(dir))!.script!.hook, 2);
     });
 
     test('empty answer and exhausted limit are explained', () async {

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'edit_plan.dart';
+import 'script.dart';
 import 'transcript.dart';
 
 /// Стан proxy-копії кліпу.
@@ -159,11 +160,12 @@ class Project {
     this.cutPauses = true,
     this.minPauseMs = defaultMinPauseMs,
     this.tempo = Tempo.medium,
+    this.script,
   });
 
-  factory Project.create(String name) {
+  factory Project.create(String name, {Script? script}) {
     final now = DateTime.now();
-    return Project(id: newId(), name: name, createdAt: now, updatedAt: now);
+    return Project(id: newId(), name: name, createdAt: now, updatedAt: now, script: script);
   }
 
   factory Project.fromJson(Map<String, Object?> json) => Project(
@@ -178,6 +180,10 @@ class Project {
         cutPauses: json['cutPauses'] as bool? ?? true,
         minPauseMs: (json['minPauseMs'] as num?)?.toInt() ?? defaultMinPauseMs,
         tempo: Tempo.parse(json['tempo']),
+        script: switch (json['script']) {
+          final Map<String, Object?> s => Script.fromJson(s),
+          _ => null,
+        },
       );
 
   static const defaultMinPauseMs = 500;
@@ -198,6 +204,9 @@ class Project {
 
   /// Темп монтажу: від нього залежать паузи, рядки субтитрів і поради Claude.
   final Tempo tempo;
+
+  /// Сценарій з екрана «Створити»: Claude розставляє кліпи за його сценами.
+  final Script? script;
 
   /// Скільки тиші лишати з боку мови, щоб не з'їсти початок і кінець слів.
   int get pausePadMs => tempo.padMs;
@@ -223,6 +232,7 @@ class Project {
     bool? cutPauses,
     int? minPauseMs,
     Tempo? tempo,
+    Script? script,
   }) =>
       Project(
         id: id,
@@ -233,6 +243,7 @@ class Project {
         cutPauses: cutPauses ?? this.cutPauses,
         minPauseMs: minPauseMs ?? this.minPauseMs,
         tempo: tempo ?? this.tempo,
+        script: script ?? this.script,
       );
 
   Project updateClip(String clipId, Clip Function(Clip) change) => copyWith(
@@ -249,6 +260,7 @@ class Project {
         'cutPauses': cutPauses,
         'minPauseMs': minPauseMs,
         'tempo': tempo.name,
+        'script': ?script?.toJson(),
       };
 }
 

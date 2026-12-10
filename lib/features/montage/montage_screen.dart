@@ -10,6 +10,7 @@ import '../../widgets/tools_banner.dart';
 import 'clips_panel.dart';
 import 'plan_bar.dart';
 import 'project_picker.dart';
+import 'script_hint.dart';
 import 'timeline.dart';
 import 'transcript_panel.dart';
 import 'player_state.dart';
@@ -35,6 +36,10 @@ class MontageScreen extends ConsumerWidget {
             subtitle: _subtitle(session),
             trailing: Row(
               children: [
+                if (project.script case final script?) ...[
+                  ScriptHintButton(script: script),
+                  const SizedBox(width: 8),
+                ],
                 FilledButton.icon(
                   onPressed: () => pickClips(ref),
                   icon: const Icon(Icons.add, size: 18),

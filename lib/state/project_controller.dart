@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../models/app_settings.dart';
 import '../models/edit_plan.dart';
 import '../models/project.dart';
+import '../models/script.dart';
 import '../models/transcript.dart';
 import '../services/json_file.dart';
 import '../services/media_tools.dart';
@@ -126,6 +127,25 @@ class ProjectController extends Notifier<ProjectSession?> {
     final settings = await ref.read(settingsProvider.future);
     final dir = await _store.create(settings.projectsDir, Project.create(name.trim()));
     await open(dir);
+  }
+
+  /// «Змонтувати»: відкриває проєкт [dir] цього сценарію або створює новий.
+  /// Повертає папку проєкту.
+  Future<String> openForScript(String? dir, String name, Script script) async {
+    if (dir != null && await _store.projectFile(dir).exists()) {
+      if (state?.dir != dir) await open(dir);
+      // Сценарій могли переписати після створення проєкту.
+      _update((s) => s.copyWith(project: s.project.copyWith(script: script)));
+      await save();
+      return dir;
+    }
+    final settings = await ref.read(settingsProvider.future);
+    final created = await _store.create(
+      settings.projectsDir,
+      Project.create(name.trim(), script: script),
+    );
+    await open(created);
+    return created;
   }
 
   Future<void> open(String dir) async {
