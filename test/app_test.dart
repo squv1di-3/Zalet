@@ -12,7 +12,9 @@ import 'package:zalet/models/project.dart';
 import 'package:zalet/models/transcript.dart';
 import 'package:zalet/features/montage/player_state.dart';
 import 'package:zalet/services/tool_check.dart';
+import 'package:zalet/services/renderer.dart';
 import 'package:zalet/state/plan_controller.dart';
+import 'package:zalet/state/render_controller.dart';
 import 'package:zalet/state/project_controller.dart';
 import 'package:zalet/state/providers.dart';
 import 'package:zalet/theme/app_colors.dart';
@@ -80,6 +82,7 @@ Widget app({
   List<ProjectSummary> projects = const [],
   Transcript transcript = demoTranscript,
   PlanSource? plan,
+  RenderJournal? resumable,
 }) =>
     ProviderScope(
       overrides: [
@@ -94,6 +97,7 @@ Widget app({
         projectControllerProvider.overrideWith(() => FakeProject(session)),
         transcriptProvider.overrideWith((ref, path) async => transcript),
         planSourceProvider.overrideWith((ref, dir) async => plan),
+        resumableRenderProvider.overrideWith((ref) async => resumable),
         catalogProvider.overrideWith(
             (ref) async => Catalog.parse(File('assets/catalog.json').readAsStringSync())),
         videoViewBuilderProvider.overrideWithValue(
@@ -166,6 +170,7 @@ void main() {
     expect(find.text('Пауз: 2 · −2,6 с у цьому кліпі'), findsOneWidget);
     expect(find.textContaining('Плану ще немає'), findsOneWidget);
     expect(find.text('План з Claude'), findsOneWidget);
+    expect(find.text('Зробити відео'), findsNothing); // без плану рендерити нічого
 
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
@@ -204,8 +209,14 @@ void main() {
     expect(find.text('Лишив найкращий дубль.'), findsOneWidget);
     expect(find.text('повтор фрази'), findsOneWidget);
     expect(find.text('Різкий зум-акцент'), findsOneWidget);
+    expect(find.text('Новий план'), findsOneWidget);
+    expect(find.text('Зробити відео'), findsOneWidget);
+    await tester.tap(find.text('Новий план'));
+    await tester.pumpAndSettle();
     expect(find.text('Новий план з Claude'), findsOneWidget);
-    // Перемикач таймлайна повертає оригінали.
+    expect(find.text('Новий план без Claude'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5)); // закрити меню
+    await tester.pumpAndSettle();    // Перемикач таймлайна повертає оригінали.
     await tester.tap(find.byIcon(Icons.swap_horiz));
     await tester.pumpAndSettle();
     expect(find.text('Кліпи'), findsWidgets);
@@ -223,6 +234,30 @@ void main() {
     await tester.tap(find.text('повтор фрази'));
     await tester.pump();
     expect(container.read(seekRequestProvider)!.ms, 7000);
+  });
+
+  testWidgets('unfinished render is offered to continue', (tester) async {
+    await tester.pumpWidget(app(
+      allOk: true,
+      session: demoSession,
+      plan: PlanSource(
+        decisions: const EditDecisions(segments: [SourceRange('a', 900, 3100)]),
+        tempo: Tempo.medium,
+        createdAt: DateTime(2026, 12, 10),
+        clipIds: const ['a'],
+      ),
+      resumable: RenderJournal(
+        id: '1',
+        planHash: 'h',
+        output: r'D:\P\demo\export\Кава.mp4',
+        parts: 5,
+        createdAt: DateTime(2026, 12, 10),
+        done: {0, 1},
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('готово частин 2 з 5'), findsOneWidget);
+    expect(find.text('Продовжити'), findsOneWidget);
   });
 
   testWidgets('menu opens stubs and settings', (tester) async {

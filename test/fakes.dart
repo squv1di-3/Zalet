@@ -5,7 +5,10 @@ import 'package:path/path.dart' as p;
 import 'package:zalet/services/process_runner.dart';
 
 typedef FakeHandler = ProcessOutput Function(
-    String exe, List<String> args, void Function(String line)? onLine);
+  String exe,
+  List<String> args,
+  void Function(String line)? onLine,
+);
 
 /// Підміна запуску програм: відповідає за правилами з тесту.
 class FakeRunner implements ProcessRunner {
@@ -38,11 +41,15 @@ class FakeRunner implements ProcessRunner {
     lastEnvironment = environment;
     lastIncludeParent = includeParentEnvironment;
     lastWorkingDirectory = workingDirectory;
+    fakeWorkingDirectory = workingDirectory;
     await Future<void>.delayed(Duration.zero);
     // Обробник пише прогрес туди, де його слухають (ffmpeg — stdout, whisper — stderr).
     return handler(executable, arguments, onStdoutLine ?? onStderrLine);
   }
 }
+
+/// Робоча папка поточного запуску: відносні шляхи рахуються від неї, як у справжніх програм.
+String? fakeWorkingDirectory;
 
 ProcessOutput out(String stdout, {int code = 0, String stderr = ''}) =>
     ProcessOutput(exitCode: code, stdout: stdout, stderr: stderr);
@@ -66,10 +73,10 @@ const silenceLog = '''
 ''';
 
 Map<String, Object?> token(String text, int from, int to, [double p = 0.9]) => {
-      'text': text,
-      'offsets': {'from': from, 'to': to},
-      'p': p,
-    };
+  'text': text,
+  'offsets': {'from': from, 'to': to},
+  'p': p,
+};
 
 /// Вивід whisper: «Привіт, друзі. Сьогодні кава» + вигадка в довгій тиші.
 /// Літера «д» у «друзі» розірвана між токенами (байти D0 | B4).
@@ -85,10 +92,7 @@ String whisperJson() {
     token('.', 1900, 1950),
     token('[_TT_100]', 2000, 2000),
   ];
-  final second = [
-    token(raw(u(' Сьогодні')), 2500, 3100),
-    token(raw(u(' кава')), 3200, 3900),
-  ];
+  final second = [token(raw(u(' Сьогодні')), 2500, 3100), token(raw(u(' кава')), 3200, 3900)];
   final hallucination = [
     token(raw(u(' Дякую')), 4500, 5200),
     token(raw(u(' [Музика]')), 5300, 6000),
@@ -106,24 +110,26 @@ String whisperJson() {
 }
 
 /// Вивід `claude -p --output-format json` з готовим structured_output.
-ProcessOutput claudeOut(Map<String, Object?> data) => out(jsonEncode({
-      'type': 'result',
-      'subtype': 'success',
-      'is_error': false,
-      'result': jsonEncode(data),
-      'structured_output': data,
-      'modelUsage': {'claude-sonnet-5-5': {}},
-    }));
+ProcessOutput claudeOut(Map<String, Object?> data) => out(
+  jsonEncode({
+    'type': 'result',
+    'subtype': 'success',
+    'is_error': false,
+    'result': jsonEncode(data),
+    'structured_output': data,
+    'modelUsage': {'claude-sonnet-5-5': {}},
+  }),
+);
 
 /// Що «відповідає Claude» у фейковому запуску.
 Map<String, Object?> Function(String prompt) claudeAnswer = (_) => const {
-      'segments': [],
-      'dropped': [],
-      'fixes': [],
-      'effects': [],
-      'sfx': [],
-      'notes': '',
-    };
+  'segments': [],
+  'dropped': [],
+  'fixes': [],
+  'effects': [],
+  'sfx': [],
+  'notes': '',
+};
 
 /// Поводиться як справжні ffprobe, ffmpeg і whisper: створює вихідні файли.
 ProcessOutput fakeMedia(String exe, List<String> args, void Function(String)? onLine) {
@@ -142,6 +148,8 @@ ProcessOutput fakeMedia(String exe, List<String> args, void Function(String)? on
     onLine?.call('out_time_us=6240000');
     onLine?.call('progress=end');
   }
-  File(output).writeAsStringSync('video');
+  final dir = fakeWorkingDirectory;
+  File(dir == null || p.isAbsolute(output) ? output : p.join(dir, output))
+      .writeAsStringSync('video');
   return out('');
 }
