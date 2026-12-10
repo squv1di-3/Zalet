@@ -27,11 +27,15 @@ class ToolChecker {
     this._runner, {
     Map<String, String>? environment,
     this.minModelBytes = 20 * 1024 * 1024,
+    this.toolsDir = kToolsDir,
   }) : _env = environment ?? Platform.environment;
 
   final ProcessRunner _runner;
   final Map<String, String> _env;
   final int minModelBytes;
+
+  /// Де шукати інструменти, якщо їх немає в PATH.
+  final String toolsDir;
 
   Future<Map<Tool, ToolStatus>> checkAll(AppSettings settings) async {
     final results = await Future.wait(
@@ -117,13 +121,13 @@ class ToolChecker {
       if (tool == Tool.ffmpeg) sibling(Tool.ffprobe, 'ffmpeg.exe'),
       if (tool.exeName != null) ..._inPath(tool.exeName!),
       ...switch (tool) {
-        Tool.ffmpeg => [p.join(kToolsDir, 'ffmpeg', 'bin', 'ffmpeg.exe')],
-        Tool.ffprobe => [p.join(kToolsDir, 'ffmpeg', 'bin', 'ffprobe.exe')],
+        Tool.ffmpeg => [p.join(toolsDir, 'ffmpeg', 'bin', 'ffmpeg.exe')],
+        Tool.ffprobe => [p.join(toolsDir, 'ffmpeg', 'bin', 'ffprobe.exe')],
         Tool.whisper => [
-            p.join(kToolsDir, 'whisper', 'whisper-cli.exe'),
-            p.join(kToolsDir, 'whisper', 'Release', 'whisper-cli.exe'),
+            p.join(toolsDir, 'whisper', 'whisper-cli.exe'),
+            p.join(toolsDir, 'whisper', 'Release', 'whisper-cli.exe'),
           ],
-        Tool.whisperModel => [for (final name in kModelNames) p.join(kToolsDir, 'models', name)],
+        Tool.whisperModel => [for (final name in kModelNames) p.join(toolsDir, 'models', name)],
         Tool.claude => [p.join(home, '.local', 'bin', 'claude.exe')],
       },
     ].where((path) => path.isNotEmpty).toList();

@@ -1,144 +1,191 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../models/app_section.dart';
-import '../../state/providers.dart';
+import '../../models/project.dart';
+import '../../state/project_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/panel.dart';
+import '../../widgets/tools_banner.dart';
+import 'clips_panel.dart';
+import 'project_picker.dart';
 import 'timeline.dart';
+import 'video_view.dart';
 
-class MontageScreen extends StatelessWidget {
+class MontageScreen extends ConsumerWidget {
   const MontageScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(24),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(projectControllerProvider);
+    if (session == null) return const ProjectPicker();
+    final controller = ref.read(projectControllerProvider.notifier);
+    final project = session.project;
+
+    return Padding(
+      padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PageHeader(title: 'Монтаж', subtitle: 'Сирі кліпи → готове відео 9:16 з субтитрами'),
-          _ToolsBanner(),
-          SizedBox(height: 16),
+          PageHeader(
+            title: project.name,
+            subtitle: _subtitle(session),
+            trailing: Row(
+              children: [
+                FilledButton.icon(
+                  onPressed: () => pickClips(ref),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Додати кліпи'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: () => controller.close(forget: true),
+                  child: const Text('Закрити проєкт'),
+                ),
+              ],
+            ),
+          ),
+          const ToolsBanner(),
+          if (session.recovered)
+            _Notice(
+              color: AppColors.teal,
+              icon: Icons.restore,
+              text: 'Проєкт відновлено після аварійного завершення. '
+                  'Незавершені proxy-копії доробляються.',
+              onClose: controller.dismissMessage,
+            ),
+          if (session.message != null)
+            _Notice(
+              color: AppColors.orange,
+              icon: Icons.info_outline,
+              text: session.message!,
+              onClose: controller.dismissMessage,
+            ),
+          const SizedBox(height: 16),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(width: 320, child: _ClipsPanel()),
-                SizedBox(width: 16),
-                Expanded(child: _PlayerPanel()),
+                SizedBox(width: 340, child: ClipsPanel(session: session)),
+                const SizedBox(width: 16),
+                Expanded(child: _PlayerPanel(session: session)),
               ],
             ),
           ),
-          SizedBox(height: 16),
-          SizedBox(height: Timeline.height, child: Timeline()),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: Timeline.height,
+            child: Timeline(
+              clips: project.clips,
+              selectedClipId: session.selectedClipId,
+              onSelect: controller.select,
+            ),
+          ),
         ],
       ),
     );
   }
+
+  String _subtitle(ProjectSession session) {
+    final project = session.project;
+    final saved = session.savedAt;
+    String two(int n) => n.toString().padLeft(2, '0');
+    return [
+      'Кліпів: ${project.clips.length}',
+      formatDuration(project.totalDuration),
+      if (saved != null) 'збережено о ${two(saved.hour)}:${two(saved.minute)}:${two(saved.second)}',
+    ].join(' · ');
+  }
 }
 
-class _ToolsBanner extends ConsumerWidget {
-  const _ToolsBanner();
+class _Notice extends StatelessWidget {
+  const _Notice({required this.color, required this.icon, required this.text, this.onClose});
+
+  final Color color;
+  final IconData icon;
+  final String text;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(kRadius),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 20),
+            const SizedBox(width: 12),
+            Expanded(child: Text(text)),
+            if (onClose != null)
+              IconButton(
+                onPressed: onClose,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.close, size: 18, color: AppColors.textMuted),
+              ),
+          ],
+        ),
+      );
+}
+
+class _PlayerPanel extends ConsumerWidget {
+  const _PlayerPanel({required this.session});
+
+  final ProjectSession session;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final missing = ref.watch(missingToolsProvider);
-    if (missing.isEmpty) return const SizedBox.shrink();
-    return Container(
-      margin: const EdgeInsets.only(top: 16),
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-      decoration: BoxDecoration(
-        color: AppColors.orange.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(kRadius),
-        border: Border.all(color: AppColors.orange.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.warning_amber_rounded, color: AppColors.orange, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Бракує інструментів: ${missing.map((t) => t.label).join(', ')}. '
-              'Без них монтаж не запрацює.',
-            ),
-          ),
-          TextButton(
-            onPressed: () => ref.read(sectionProvider.notifier).select(AppSection.settings),
-            child: const Text('Відкрити налаштування'),
-          ),
-        ],
-      ),
-    );
-  }
-}
+    final clip = session.selectedClip;
+    final proxyReady = clip != null && clip.proxyState == ProxyState.ready && clip.proxyPath != null;
+    final path = proxyReady
+        ? session.absolute(clip.proxyPath!)
+        : clip != null && File(clip.sourcePath).existsSync()
+            ? clip.sourcePath
+            : null;
 
-class _ClipsPanel extends StatelessWidget {
-  const _ClipsPanel();
-
-  @override
-  Widget build(BuildContext context) {
     return Panel(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Text('Кліпи', style: Theme.of(context).textTheme.titleMedium),
-              const Spacer(),
-              const Text('0', style: TextStyle(color: AppColors.textMuted)),
-            ],
-          ),
-          const Expanded(
+          Expanded(
             child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.video_library_outlined, size: 40, color: AppColors.textMuted),
-                  SizedBox(height: 12),
-                  Text('Тут будуть ваші сирі кліпи'),
-                  SizedBox(height: 4),
-                  Text(
-                    'Імпорт перетягуванням — у наступному оновленні',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              child: AspectRatio(
+                aspectRatio: 9 / 16,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(kRadius),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      border: Border.all(color: AppColors.border),
+                      borderRadius: BorderRadius.circular(kRadius),
+                    ),
+                    child: path == null
+                        ? const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.play_circle_outline, size: 48, color: AppColors.textMuted),
+                              SizedBox(height: 8),
+                              Text('9:16 · 1080×1920', style: TextStyle(color: AppColors.textMuted)),
+                            ],
+                          )
+                        : ref.watch(videoViewBuilderProvider)(path),
                   ),
-                ],
+                ),
               ),
             ),
           ),
+          if (clip != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              proxyReady ? '${clip.name} · proxy 540p' : '${clip.name} · оригінал (proxy ще готується)',
+              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+            ),
+          ],
         ],
-      ),
-    );
-  }
-}
-
-class _PlayerPanel extends StatelessWidget {
-  const _PlayerPanel();
-
-  @override
-  Widget build(BuildContext context) {
-    return Panel(
-      child: Center(
-        child: AspectRatio(
-          aspectRatio: 9 / 16,
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              borderRadius: BorderRadius.circular(kRadius),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: const Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.play_circle_outline, size: 48, color: AppColors.textMuted),
-                SizedBox(height: 8),
-                Text('9:16 · 1080×1920', style: TextStyle(color: AppColors.textMuted)),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

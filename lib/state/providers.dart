@@ -67,6 +67,8 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
 
   Future<void> setProjectsDir(String dir) => _apply((s) => s.withProjectsDir(dir));
 
+  Future<void> setLastProject(String dir) => _apply((s) => s.withLastProject(dir));
+
   /// Повертає знайдений шлях або null.
   Future<String?> detect(Tool tool) async {
     final current = state.value ?? await future;
@@ -81,8 +83,9 @@ final settingsProvider =
 
 /// Перевірка всіх інструментів; повторюється при кожній зміні налаштувань.
 final toolStatusProvider = FutureProvider<Map<Tool, ToolStatus>>((ref) async {
-  final settings = await ref.watch(settingsProvider.future);
-  return ref.watch(toolCheckerProvider).checkAll(settings);
+  // Лише шляхи до інструментів: зміна останнього проєкту не запускає перевірку.
+  final tools = await ref.watch(settingsProvider.selectAsync((s) => s.tools));
+  return ref.watch(toolCheckerProvider).checkAll(AppSettings(tools: tools));
 });
 
 /// Інструменти, які зараз не працюють (порожньо, поки перевірка триває).

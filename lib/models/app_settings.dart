@@ -19,7 +19,7 @@ enum Tool {
 }
 
 class AppSettings {
-  const AppSettings({this.tools = const {}, this.projectsDir = ''});
+  const AppSettings({this.tools = const {}, this.projectsDir = '', this.lastProjectDir = ''});
 
   factory AppSettings.fromJson(Map<String, Object?> json) {
     final raw = json['tools'];
@@ -30,8 +30,12 @@ class AppSettings {
         if (value is String) tools[tool] = value;
       }
     }
-    final dir = json['projectsDir'];
-    return AppSettings(tools: tools, projectsDir: dir is String ? dir : '');
+    String text(String key) => json[key] is String ? json[key] as String : '';
+    return AppSettings(
+      tools: tools,
+      projectsDir: text('projectsDir'),
+      lastProjectDir: text('lastProjectDir'),
+    );
   }
 
   final Map<Tool, String> tools;
@@ -39,16 +43,28 @@ class AppSettings {
   /// Куди складаються проєкти відео (proxy, транскрипції, рендер).
   final String projectsDir;
 
+  /// Проєкт, відкритий останнім: його відкриваємо при запуску.
+  final String lastProjectDir;
+
   String path(Tool tool) => tools[tool] ?? '';
 
-  AppSettings withTool(Tool tool, String path) =>
-      AppSettings(tools: {...tools, tool: path.trim()}, projectsDir: projectsDir);
+  AppSettings _copy({Map<Tool, String>? tools, String? projectsDir, String? lastProjectDir}) =>
+      AppSettings(
+        tools: tools ?? this.tools,
+        projectsDir: projectsDir ?? this.projectsDir,
+        lastProjectDir: lastProjectDir ?? this.lastProjectDir,
+      );
 
-  AppSettings withProjectsDir(String dir) => AppSettings(tools: tools, projectsDir: dir.trim());
+  AppSettings withTool(Tool tool, String path) => _copy(tools: {...tools, tool: path.trim()});
+
+  AppSettings withProjectsDir(String dir) => _copy(projectsDir: dir.trim());
+
+  AppSettings withLastProject(String dir) => _copy(lastProjectDir: dir);
 
   Map<String, Object?> toJson() => {
         'version': 1,
         'tools': {for (final tool in Tool.values) tool.name: path(tool)},
         'projectsDir': projectsDir,
+        'lastProjectDir': lastProjectDir,
       };
 }

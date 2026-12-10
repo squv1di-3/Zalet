@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,14 +7,46 @@ import '../features/montage/montage_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/stubs/stub_screen.dart';
 import '../models/app_section.dart';
+import '../state/project_controller.dart';
 import '../state/providers.dart';
 import 'side_menu.dart';
 
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Відкриваємо останній проєкт: так робота продовжується і після вимкнення світла.
+    ref.read(projectControllerProvider.notifier).restoreLast().catchError((Object _) {});
+    _lifecycle = AppLifecycleListener(onExitRequested: _beforeExit);
+  }
+
+  /// Перед закриттям вікна зберігаємо проєкт і знімаємо позначку «відкритий».
+  Future<AppExitResponse> _beforeExit() async {
+    try {
+      await ref.read(projectControllerProvider.notifier).close();
+    } on Object {
+      // Не заважаємо закрити програму; автозбереження вже було.
+    }
+    return AppExitResponse.exit;
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final section = ref.watch(sectionProvider);
     return Scaffold(
       body: Row(

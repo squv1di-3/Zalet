@@ -6,27 +6,7 @@ import 'package:zalet/models/app_settings.dart';
 import 'package:zalet/services/process_runner.dart';
 import 'package:zalet/services/tool_check.dart';
 
-class FakeRunner implements ProcessRunner {
-  FakeRunner(this.outputs);
-
-  /// Відповідь за ім'ям файлу програми.
-  final Map<String, ProcessOutput> outputs;
-
-  @override
-  Future<ProcessOutput> run(
-    String executable,
-    List<String> arguments, {
-    Duration timeout = const Duration(seconds: 30),
-    String? stdin,
-    Map<String, String>? environment,
-    bool includeParentEnvironment = true,
-    String? workingDirectory,
-  }) async {
-    final output = outputs[p.basename(executable)];
-    if (output == null) throw ProcessException(executable, arguments, 'bad exe');
-    return output;
-  }
-}
+import 'fakes.dart';
 
 ProcessOutput ok(String text, {int code = 0}) =>
     ProcessOutput(exitCode: code, stdout: text, stderr: '');
@@ -45,14 +25,19 @@ void main() {
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('zalet_tools_');
     checker = ToolChecker(
-      FakeRunner({
-        'ffmpeg.exe': ok('ffmpeg version 7.1-full_build Copyright (c) 2000-2024'),
-        'ffprobe.exe': ok('not a probe', code: 1),
-        'whisper-cli.exe': ok('\nusage: whisper-cli [options] file0 file1 ...'),
-        'claude.exe': ok('2.1.322 (Claude Code)'),
+      FakeRunner((exe, args, _) {
+        final output = {
+          'ffmpeg.exe': ok('ffmpeg version 7.1-full_build Copyright (c) 2000-2024'),
+          'ffprobe.exe': ok('not a probe', code: 1),
+          'whisper-cli.exe': ok('\nusage: whisper-cli [options] file0 file1 ...'),
+          'claude.exe': ok('2.1.322 (Claude Code)'),
+        }[p.basename(exe)];
+        if (output == null) throw ProcessException(exe, args, 'bad exe');
+        return output;
       }),
       environment: {'PATH': dir.path, 'USERPROFILE': dir.path},
       minModelBytes: 8,
+      toolsDir: p.join(dir.path, 'tools'),
     );
   });
   tearDown(() => dir.delete(recursive: true));
