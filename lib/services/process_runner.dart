@@ -39,6 +39,8 @@ class ProcessRunner {
   /// [onStdoutLine] і [onStderrLine] отримують кожен рядок одразу
   /// (прогрес ffmpeg приходить у stdout, прогрес whisper у stderr).
   /// Коли завершується [cancel], процес зупиняється.
+  /// Коли завершується [stop], у stdin пишеться `q`: так ffmpeg закінчує запис
+  /// і дописує файл.
   Future<ProcessOutput> run(
     String executable,
     List<String> arguments, {
@@ -50,6 +52,7 @@ class ProcessRunner {
     void Function(String line)? onStdoutLine,
     void Function(String line)? onStderrLine,
     Future<void>? cancel,
+    Future<void>? stop,
   }) async {
     final process = await Process.start(
       executable,
@@ -76,7 +79,19 @@ class ProcessRunner {
       onStderrLine?.call(line);
     });
     if (stdin != null) process.stdin.add(utf8.encode(stdin));
-    await process.stdin.close().catchError((Object _) {});
+    if (stop == null) {
+      await process.stdin.close().catchError((Object _) {});
+    } else {
+      unawaited(process.stdin.done.catchError((Object _) {}));
+      unawaited(stop.then((_) async {
+        try {
+          process.stdin.write('q');
+          await process.stdin.close();
+        } on Object {
+          // процес уже завершився
+        }
+      }));
+    }
 
     var cancelled = false;
     unawaited(cancel?.then((_) {

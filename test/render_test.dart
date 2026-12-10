@@ -50,6 +50,7 @@ class RenderFake implements ProcessRunner {
     void Function(String line)? onStdoutLine,
     void Function(String line)? onStderrLine,
     Future<void>? cancel,
+    Future<void>? stop,
   }) async {
     final fake = this;
     fake.calls.add(arguments);

@@ -11,6 +11,7 @@ import '../models/app_section.dart';
 import '../state/create_controller.dart';
 import '../state/project_controller.dart';
 import '../state/providers.dart';
+import '../state/voice_controller.dart';
 import 'side_menu.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -34,7 +35,8 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// Перед закриттям вікна зберігаємо проєкт і знімаємо позначку «відкритий».
   Future<AppExitResponse> _beforeExit() async {
     try {
-      // Банк ідей: дописуємо незбережене.
+      // Мікрофон вимикаємо, банк ідей дописуємо.
+      ref.read(voiceControllerProvider.notifier).cancel();
       await ref.read(ideaControllerProvider.notifier).flush();
     } on Object {
       // Не заважаємо закрити програму.

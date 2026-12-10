@@ -35,6 +35,7 @@ class FakeRunner implements ProcessRunner {
     void Function(String line)? onStdoutLine,
     void Function(String line)? onStderrLine,
     Future<void>? cancel,
+    Future<void>? stop,
   }) async {
     calls.add([executable, ...arguments]);
     lastStdin = stdin;
@@ -43,6 +44,8 @@ class FakeRunner implements ProcessRunner {
     lastWorkingDirectory = workingDirectory;
     fakeWorkingDirectory = workingDirectory;
     await Future<void>.delayed(Duration.zero);
+    // Запис триває, доки його не зупинять.
+    if (stop != null) await Future.any([stop, ?cancel]);
     // Обробник пише прогрес туди, де його слухають (ffmpeg — stdout, whisper — stderr).
     return handler(executable, arguments, onStdoutLine ?? onStderrLine);
   }

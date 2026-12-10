@@ -5,6 +5,7 @@ import '../../models/idea.dart';
 import '../../state/create_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/panel.dart';
+import 'voice_input.dart';
 
 /// Форма вибраної ідеї. Кожна зміна зберігається сама.
 /// Створюється з ключем по id, тому поля не «перескакують» між ідеями.
@@ -20,6 +21,19 @@ class IdeaForm extends ConsumerStatefulWidget {
 class _IdeaFormState extends ConsumerState<IdeaForm> {
   late final _text = TextEditingController(text: widget.idea.text);
   late final _location = TextEditingController(text: widget.idea.location);
+
+  @override
+  void didUpdateWidget(IdeaForm old) {
+    super.didUpdateWidget(old);
+    // Текст прийшов не з клавіатури (надиктований): показуємо його в полі.
+    final text = widget.idea.text;
+    if (text != _text.text) {
+      _text.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -39,7 +53,8 @@ class _IdeaFormState extends ConsumerState<IdeaForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _Label('Ідея', first: true),
+            VoiceBar(ideaId: idea.id),
+            const SizedBox(height: 8),
             TextField(
               key: const ValueKey('idea-text'),
               controller: _text,
@@ -104,14 +119,13 @@ class _IdeaFormState extends ConsumerState<IdeaForm> {
 }
 
 class _Label extends StatelessWidget {
-  const _Label(this.text, {this.first = false});
+  const _Label(this.text);
 
   final String text;
-  final bool first;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(top: first ? 0 : 18, bottom: 8),
+    padding: const EdgeInsets.only(top: 18, bottom: 8),
     child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
   );
 }

@@ -19,7 +19,12 @@ enum Tool {
 }
 
 class AppSettings {
-  const AppSettings({this.tools = const {}, this.projectsDir = '', this.lastProjectDir = ''});
+  const AppSettings({
+    this.tools = const {},
+    this.projectsDir = '',
+    this.lastProjectDir = '',
+    this.microphone = '',
+  });
 
   factory AppSettings.fromJson(Map<String, Object?> json) {
     final raw = json['tools'];
@@ -35,6 +40,7 @@ class AppSettings {
       tools: tools,
       projectsDir: text('projectsDir'),
       lastProjectDir: text('lastProjectDir'),
+      microphone: text('microphone'),
     );
   }
 
@@ -46,14 +52,24 @@ class AppSettings {
   /// Проєкт, відкритий останнім: його відкриваємо при запуску.
   final String lastProjectDir;
 
+  /// Мікрофон для голосового вводу; порожньо — перший знайдений.
+  final String microphone;
+
   String path(Tool tool) => tools[tool] ?? '';
 
-  AppSettings _copy({Map<Tool, String>? tools, String? projectsDir, String? lastProjectDir}) =>
-      AppSettings(
-        tools: tools ?? this.tools,
-        projectsDir: projectsDir ?? this.projectsDir,
-        lastProjectDir: lastProjectDir ?? this.lastProjectDir,
-      );
+  AppSettings _copy({
+    Map<Tool, String>? tools,
+    String? projectsDir,
+    String? lastProjectDir,
+    String? microphone,
+  }) => AppSettings(
+    tools: tools ?? this.tools,
+    projectsDir: projectsDir ?? this.projectsDir,
+    lastProjectDir: lastProjectDir ?? this.lastProjectDir,
+    microphone: microphone ?? this.microphone,
+  );
+
+  AppSettings withMicrophone(String name) => _copy(microphone: name);
 
   AppSettings withTool(Tool tool, String path) => _copy(tools: {...tools, tool: path.trim()});
 
@@ -66,5 +82,6 @@ class AppSettings {
         'tools': {for (final tool in Tool.values) tool.name: path(tool)},
         'projectsDir': projectsDir,
         'lastProjectDir': lastProjectDir,
+        'microphone': microphone,
       };
 }
