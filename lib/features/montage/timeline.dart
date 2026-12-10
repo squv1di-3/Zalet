@@ -1,20 +1,23 @@
 import 'dart:math';
-
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/edit_plan.dart';
 import '../../models/project.dart';
 import '../../models/timeline_track.dart';
 import '../../models/transcript.dart';
+import '../../state/plan_controller.dart';
 import '../../state/project_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/panel.dart';
+import 'player_state.dart';
 
-/// Таймлайн з доріжками. Кліпи стоять підряд у часі оригіналів; вирізані паузи
-/// затемнені. План монтажу від Claude з'явиться на кроці 4.
-class Timeline extends ConsumerWidget {
+/// Таймлайн з доріжками. Два вигляди:
+/// - «План» — фінальне відео: склейки, субтитри, ефекти (якщо план є);
+/// - «Кліпи» — оригінали підряд, вирізані паузи затемнені.
+class Timeline extends ConsumerStatefulWidget {
   const Timeline({super.key, required this.session, this.onSelect});
 
   static const _labelWidth = 130.0;
@@ -28,18 +31,30 @@ class Timeline extends ConsumerWidget {
   final ValueChanged<String>? onSelect;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<Timeline> createState() => _TimelineState();
+}
+
+class _TimelineState extends ConsumerState<Timeline> {
+  bool _showClips = false;
+
+  ProjectSession get session => widget.session;
+
+  @override
+  Widget build(BuildContext context) {
     final project = session.project;
-    final clips = project.clips;
-    final totalMs = max(30000, clips.fold<int>(0, (sum, c) => sum + c.durationMs));
+    final plan = ref.watch(editPlanProvider).value;
+    final planMode = plan != null && !_showClips;
+    final rawMs = project.clips.fold<int>(0, (sum, c) => sum + c.durationMs);
+    final totalMs = max(30000, planMode ? plan.durationMs : rawMs);
     final words = <String, List<Word>>{
-      for (final clip in clips)
-        if (clip.transcriptPath != null)
-          clip.id: ref
-                  .watch(transcriptProvider(session.absolute(clip.transcriptPath!)))
-                  .value
-                  ?.words ??
-              const [],
+      if (!planMode)
+        for (final clip in project.clips)
+          if (clip.transcriptPath != null)
+            clip.id: ref
+                    .watch(transcriptProvider(session.absolute(clip.transcriptPath!)))
+                    .value
+                    ?.words ??
+                const [],
     };
 
     return Panel(
@@ -48,22 +63,41 @@ class Timeline extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: _labelWidth,
+            width: Timeline._labelWidth,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(
-                  height: _rulerHeight,
+                SizedBox(
+                  height: Timeline._rulerHeight,
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text('Таймлайн',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    child: plan == null
+                        ? const Text('Таймлайн',
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))
+                        : Tooltip(
+                            message: planMode ? 'Показати оригінали' : 'Показати план',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(6),
+                              onTap: () => setState(() => _showClips = !_showClips),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(planMode ? 'План' : 'Кліпи',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w600, fontSize: 13)),
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.swap_horiz,
+                                      size: 16, color: AppColors.textMuted),
+                                ],
+                              ),
+                            ),
+                          ),
                   ),
                 ),
                 for (final track in TimelineTrack.values)
                   Container(
-                    height: _rowHeight,
-                    margin: const EdgeInsets.only(top: _gap),
+                    height: Timeline._rowHeight,
+                    margin: const EdgeInsets.only(top: Timeline._gap),
                     child: Row(
                       children: [
                         Dot(track.color),
@@ -89,18 +123,23 @@ class Timeline extends ConsumerWidget {
                 return Column(
                   children: [
                     SizedBox(
-                        height: _rulerHeight, child: _Ruler(totalMs: totalMs, pxPerMs: pxPerMs)),
+                        height: Timeline._rulerHeight,
+                        child: _Ruler(totalMs: totalMs, pxPerMs: pxPerMs)),
                     for (final track in TimelineTrack.values)
                       Container(
-                        height: _rowHeight,
-                        margin: const EdgeInsets.only(top: _gap),
+                        height: Timeline._rowHeight,
+                        margin: const EdgeInsets.only(top: Timeline._gap),
                         clipBehavior: ui.Clip.hardEdge,
                         decoration: BoxDecoration(
                           color: AppColors.background,
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(color: AppColors.border),
                         ),
-                        child: Stack(children: _blocks(track, project, words, pxPerMs)),
+                        child: Stack(
+                          children: planMode
+                              ? _planBlocks(track, plan, pxPerMs)
+                              : _clipBlocks(track, project, words, pxPerMs),
+                        ),
                       ),
                   ],
                 );
@@ -112,65 +151,134 @@ class Timeline extends ConsumerWidget {
     );
   }
 
-  List<Widget> _blocks(
+  static Widget _at(int startMs, int endMs, double pxPerMs, Widget child) => Positioned(
+        left: startMs * pxPerMs,
+        width: max(1.0, (endMs - startMs) * pxPerMs),
+        top: 2,
+        bottom: 2,
+        child: child,
+      );
+
+  static Widget _bar(Color color, bool selected) => Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: selected ? 0.8 : 0.45),
+          borderRadius: BorderRadius.circular(2),
+        ),
+      );
+
+  static Widget _label(String text, Color color, bool selected,
+          {List<Widget> under = const []}) =>
+      Container(
+        margin: const EdgeInsets.only(right: 1),
+        clipBehavior: ui.Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: selected ? 0.35 : 0.18),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: color.withValues(alpha: selected ? 1 : 0.5)),
+        ),
+        child: Stack(
+          children: [
+            ...under,
+            Positioned.fill(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(text,
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      style: const TextStyle(fontSize: 11, color: AppColors.text)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  // ---------- вигляд «План» ----------
+
+  List<Widget> _planBlocks(TimelineTrack track, EditPlan plan, double pxPerMs) {
+    final clips = {for (final c in session.project.clips) c.id: c};
+    switch (track) {
+      case TimelineTrack.video:
+      case TimelineTrack.voice:
+        return [
+          for (final seg in plan.segments)
+            _at(
+              seg.outStartMs,
+              seg.outEndMs,
+              pxPerMs,
+              GestureDetector(
+                onTap: () {
+                  widget.onSelect?.call(seg.clipId);
+                  final path = previewPathFor(session, clips[seg.clipId]);
+                  if (path != null) {
+                    ref.read(seekRequestProvider.notifier).seek(path, seg.sourceStartMs);
+                  }
+                },
+                child: track == TimelineTrack.video
+                    ? _label(clips[seg.clipId]?.name ?? '', track.color,
+                        seg.clipId == session.selectedClipId)
+                    : clips[seg.clipId]?.hasAudio ?? false
+                        ? _bar(track.color, seg.clipId == session.selectedClipId)
+                        : const SizedBox.shrink(),
+              ),
+            ),
+        ];
+      case TimelineTrack.subtitles:
+        return [
+          for (final w in plan.subtitles)
+            _at(w.startMs, max(w.endMs, w.startMs + 60), pxPerMs, _bar(track.color, true)),
+        ];
+      case TimelineTrack.effects:
+        return [
+          for (final cue in plan.effects)
+            _at(cue.atMs, cue.endMs, pxPerMs, _label('', track.color, true)),
+        ];
+      case TimelineTrack.sfx:
+        return [
+          for (final cue in plan.sfx)
+            _at(cue.atMs, cue.endMs, pxPerMs, _label('', track.color, true)),
+        ];
+      case TimelineTrack.music:
+        return const [];
+    }
+  }
+
+  // ---------- вигляд «Кліпи» ----------
+
+  List<Widget> _clipBlocks(
       TimelineTrack track, Project project, Map<String, List<Word>> words, double pxPerMs) {
     final blocks = <Widget>[];
     var offset = 0;
     for (final clip in project.clips) {
       if (clip.durationMs <= 0) continue;
       final selected = clip.id == session.selectedClipId;
-      Widget at(int startMs, int endMs, Widget child) => Positioned(
-            left: (offset + startMs) * pxPerMs,
-            width: max(1.0, (endMs - startMs) * pxPerMs),
-            top: 2,
-            bottom: 2,
-            child: child,
-          );
+      Widget at(int startMs, int endMs, Widget child) =>
+          _at(offset + startMs, offset + endMs, pxPerMs, child);
 
       switch (track) {
         case TimelineTrack.video:
-          final cuts = project.cutsFor(clip);
           blocks.add(at(
             0,
             clip.durationMs,
             GestureDetector(
-              onTap: onSelect == null ? null : () => onSelect!(clip.id),
-              child: Container(
-                margin: const EdgeInsets.only(right: 2),
-                clipBehavior: ui.Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: track.color.withValues(alpha: selected ? 0.35 : 0.18),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: track.color.withValues(alpha: selected ? 1 : 0.5)),
-                ),
-                child: Stack(
-                  children: [
-                    // Вирізані паузи затемнені; назва кліпу лишається поверх.
-                    for (final cut in cuts)
-                      Positioned(
-                        left: cut.startMs * pxPerMs,
-                        width: max(1.0, cut.durationMs * pxPerMs),
-                        top: 0,
-                        bottom: 0,
-                        child: ColoredBox(color: AppColors.background.withValues(alpha: 0.78)),
-                      ),
-                    Positioned.fill(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(clip.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.clip,
-                              style: const TextStyle(fontSize: 11, color: AppColors.text)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              onTap: widget.onSelect == null ? null : () => widget.onSelect!(clip.id),
+              child: _label(clip.name, track.color, selected, under: [
+                // Вирізані паузи затемнені; назва кліпу лишається поверх.
+                for (final cut in project.cutsFor(clip))
+                  Positioned(
+                    left: cut.startMs * pxPerMs,
+                    width: max(1.0, cut.durationMs * pxPerMs),
+                    top: 0,
+                    bottom: 0,
+                    child: ColoredBox(color: AppColors.background.withValues(alpha: 0.78)),
+                  ),
+              ]),
             ),
-          ));        case TimelineTrack.voice:
+          ));
+        case TimelineTrack.voice:
           if (!clip.hasAudio) break;
           final ranges = clip.analysisState == AnalysisState.ready
               ? keepRanges(clip.durationMs, project.cutsFor(clip))
@@ -192,14 +300,6 @@ class Timeline extends ConsumerWidget {
     }
     return blocks;
   }
-
-  static Widget _bar(Color color, bool selected) => Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: selected ? 0.8 : 0.45),
-          borderRadius: BorderRadius.circular(2),
-        ),
-      );
 }
 
 class _Ruler extends StatelessWidget {

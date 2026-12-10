@@ -1,13 +1,18 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zalet/app.dart';
 import 'package:zalet/features/montage/video_view.dart';
 import 'package:zalet/models/app_settings.dart';
+import 'package:zalet/models/catalog.dart';
+import 'package:zalet/models/edit_plan.dart';
 import 'package:zalet/models/project.dart';
 import 'package:zalet/models/transcript.dart';
 import 'package:zalet/features/montage/player_state.dart';
 import 'package:zalet/services/tool_check.dart';
+import 'package:zalet/state/plan_controller.dart';
 import 'package:zalet/state/project_controller.dart';
 import 'package:zalet/state/providers.dart';
 import 'package:zalet/theme/app_colors.dart';
@@ -74,6 +79,7 @@ Widget app({
   ProjectSession? session,
   List<ProjectSummary> projects = const [],
   Transcript transcript = demoTranscript,
+  PlanSource? plan,
 }) =>
     ProviderScope(
       overrides: [
@@ -87,6 +93,9 @@ Widget app({
         projectListProvider.overrideWith((ref) async => projects),
         projectControllerProvider.overrideWith(() => FakeProject(session)),
         transcriptProvider.overrideWith((ref, path) async => transcript),
+        planSourceProvider.overrideWith((ref, dir) async => plan),
+        catalogProvider.overrideWith(
+            (ref) async => Catalog.parse(File('assets/catalog.json').readAsStringSync())),
         videoViewBuilderProvider.overrideWithValue(
             (path) => ColoredBox(color: Colors.black, child: Center(child: Text('video:$path')))),
       ],
@@ -136,10 +145,9 @@ void main() {
     // Назви кліпів є і в списку, і на доріжці «Відео».
     expect(find.text('Дубль 2'), findsNWidgets(2));
 
-    // Текст і паузи вибраного кліпу. Паузи: 0–0,8 с на краю і 5,1–6,9 с.
+    // Текст вибраного кліпу.
     expect(find.text('Привіт,'), findsOneWidget);
     expect(find.textContaining('сумнівних: 1'), findsOneWidget);
-    expect(find.text('Пауз: 2 · −2,6 с у цьому кліпі'), findsOneWidget);
 
     final container = ProviderScope.containerOf(tester.element(find.text('Привіт,')));
     await tester.tap(find.text('друзі.'));
@@ -152,14 +160,69 @@ void main() {
     final kava = tester.widget<Text>(find.text('Кава'));
     expect(kava.style!.color, AppColors.onLime); // слово, що звучить, підсвічене лаймом
 
+    // Вкладка «План»: паузи й підказка, як зробити план. Паузи: 0–0,8 с і 5,1–6,9 с.
+    await tester.tap(find.text('План'));
+    await tester.pumpAndSettle();
+    expect(find.text('Пауз: 2 · −2,6 с у цьому кліпі'), findsOneWidget);
+    expect(find.textContaining('Плану ще немає'), findsOneWidget);
+    expect(find.text('План з Claude'), findsOneWidget);
+
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(find.text('Паузи лишаються як є'), findsOneWidget);
-    expect(find.textContaining('без пауз'), findsNothing);
+    expect(find.textContaining('· без пауз'), findsNothing);
 
     await tester.tap(find.text('Дубль 2').last);
     await tester.pumpAndSettle();
     expect(find.textContaining('Дубль 2 · оригінал'), findsOneWidget);
+  });
+
+  testWidgets('plan from Claude: summary, dropped takes, effects, tempo', (tester) async {
+    final plan = PlanSource(
+      decisions: const EditDecisions(
+        segments: [SourceRange('a', 900, 3100)],
+        dropped: [SourceRange('a', 7000, 9000, 'повтор фрази')],
+        effects: [SourceCue('punch_in', 'a', 1000)],
+        notes: 'Лишив найкращий дубль.',
+      ),
+      tempo: Tempo.medium,
+      createdAt: DateTime(2026, 12, 10, 15, 4),
+      byClaude: true,
+      model: 'claude-sonnet-5-5',
+      clipIds: const ['a', 'b'],
+    );
+    await tester.pumpWidget(app(allOk: true, session: demoSession, plan: plan));
+    await tester.pumpAndSettle();
+    // Вкладка «План» праворуч і назва вигляду на таймлайні.
+    expect(find.text('План'), findsNWidgets(2));
+    await tester.tap(find.text('План').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('План від Claude'), findsOneWidget);
+    expect(find.text('10.12 15:04 · темп «Середній» · claude-sonnet-5-5'), findsOneWidget);
+    expect(find.text('Відео 0:02 із 0:20 · склейок 1 · ефектів 1'), findsOneWidget);
+    expect(find.text('Лишив найкращий дубль.'), findsOneWidget);
+    expect(find.text('повтор фрази'), findsOneWidget);
+    expect(find.text('Різкий зум-акцент'), findsOneWidget);
+    expect(find.text('Новий план з Claude'), findsOneWidget);
+    // Перемикач таймлайна повертає оригінали.
+    await tester.tap(find.byIcon(Icons.swap_horiz));
+    await tester.pumpAndSettle();
+    expect(find.text('Кліпи'), findsWidgets);
+
+    // Інший темп: паузи перебудовуються, а Claude радять спитати ще раз.
+    final container = ProviderScope.containerOf(tester.element(find.text('План від Claude')));
+    await tester.tap(find.text('Динамічний'));
+    await tester.pumpAndSettle();
+    expect(container.read(projectControllerProvider)!.project.minPauseMs, 300);
+    expect(find.textContaining('Темп змінено після плану'), findsOneWidget);
+
+    // Клік по викинутому дублю перемотує відео до нього.
+    await tester.ensureVisible(find.text('повтор фрази'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('повтор фрази'));
+    await tester.pump();
+    expect(container.read(seekRequestProvider)!.ms, 7000);
   });
 
   testWidgets('menu opens stubs and settings', (tester) async {

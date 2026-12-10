@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/app_settings.dart';
+import '../models/edit_plan.dart';
 import '../models/project.dart';
 import '../models/transcript.dart';
 import '../services/json_file.dart';
@@ -276,6 +277,9 @@ class ProjectController extends Notifier<ProjectSession?> {
 
   void setMinPause(int ms) =>
       _update((s) => s.copyWith(project: s.project.copyWith(minPauseMs: ms)));
+  /// Темп задає й мінімальну паузу; її можна потім підправити повзунком.
+  void setTempo(Tempo tempo) => _update((s) => s.copyWith(
+      project: s.project.copyWith(tempo: tempo, minPauseMs: tempo.minPauseMs)));
 
   void dismissMessage() => state = state?.copyWith(clearMessage: true, recovered: false);
 
@@ -290,6 +294,7 @@ class ProjectController extends Notifier<ProjectSession?> {
 
   Future<void> _processQueue() => _running ??= _runQueue().whenComplete(() {
         _running = null;
+        if (!ref.mounted) return;
         final pending = state?.project.clips.any((c) => _needsProxy(c) || _needsAnalysis(c));
         if (pending ?? false) unawaited(_processQueue()); // додали, поки черга завершувалась
       });

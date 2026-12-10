@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "items": [
+    {"id": "font_unbounded", "type": "font", "name": "Unbounded", "tags": ["заголовки", "субтитри", "жирний"], "path": "fonts/Unbounded-Bold.ttf"},
+    {"id": "font_inter", "type": "font", "name": "Inter", "tags": ["текст", "субтитри", "спокійний"], "path": "fonts/Inter-Bold.ttf"},
+
+    {"id": "zoom_in", "type": "effect", "name": "Плавне наближення", "tags": ["акцент", "емоція", "спокійний"], "duration": 1.2},
+    {"id": "punch_in", "type": "effect", "name": "Різкий зум-акцент", "tags": ["акцент", "жарт", "динамічний"], "duration": 0.5},
+    {"id": "zoom_out", "type": "effect", "name": "Плавне віддалення", "tags": ["завершення", "пауза", "спокійний"], "duration": 1.2},
+    {"id": "shake", "type": "effect", "name": "Тряска", "tags": ["удар", "сюрприз", "динамічний"], "duration": 0.4},
+    {"id": "flash", "type": "effect", "name": "Білий спалах", "tags": ["перехід", "сюрприз"], "duration": 0.25}
+  ]
+}

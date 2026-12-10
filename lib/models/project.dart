@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'edit_plan.dart';
 import 'transcript.dart';
 
 /// Стан proxy-копії кліпу.
@@ -157,6 +158,7 @@ class Project {
     this.clips = const [],
     this.cutPauses = true,
     this.minPauseMs = defaultMinPauseMs,
+    this.tempo = Tempo.medium,
   });
 
   factory Project.create(String name) {
@@ -175,12 +177,10 @@ class Project {
         ],
         cutPauses: json['cutPauses'] as bool? ?? true,
         minPauseMs: (json['minPauseMs'] as num?)?.toInt() ?? defaultMinPauseMs,
+        tempo: Tempo.parse(json['tempo']),
       );
 
   static const defaultMinPauseMs = 500;
-
-  /// Скільки тиші лишати з боку мови, щоб не з'їсти початок і кінець слів.
-  static const pausePadMs = 100;
 
   static const formatVersion = 1;
 
@@ -195,6 +195,12 @@ class Project {
 
   /// Коротші паузи лишаються: вони звучать природно.
   final int minPauseMs;
+
+  /// Темп монтажу: від нього залежать паузи, рядки субтитрів і поради Claude.
+  final Tempo tempo;
+
+  /// Скільки тиші лишати з боку мови, щоб не з'їсти початок і кінець слів.
+  int get pausePadMs => tempo.padMs;
 
   Duration get totalDuration =>
       clips.fold(Duration.zero, (sum, clip) => sum + clip.duration);
@@ -216,6 +222,7 @@ class Project {
     List<Clip>? clips,
     bool? cutPauses,
     int? minPauseMs,
+    Tempo? tempo,
   }) =>
       Project(
         id: id,
@@ -225,6 +232,7 @@ class Project {
         clips: clips ?? this.clips,
         cutPauses: cutPauses ?? this.cutPauses,
         minPauseMs: minPauseMs ?? this.minPauseMs,
+        tempo: tempo ?? this.tempo,
       );
 
   Project updateClip(String clipId, Clip Function(Clip) change) => copyWith(
@@ -240,6 +248,7 @@ class Project {
         'clips': [for (final clip in clips) clip.toJson()],
         'cutPauses': cutPauses,
         'minPauseMs': minPauseMs,
+        'tempo': tempo.name,
       };
 }
 

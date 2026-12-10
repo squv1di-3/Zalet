@@ -3,37 +3,51 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/project.dart';
 import '../../models/transcript.dart';
+import '../../state/plan_controller.dart';
 import '../../state/project_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/panel.dart';
+import 'plan_view.dart';
 import 'player_state.dart';
 
 String seconds(int ms) => (ms / 1000).toStringAsFixed(1).replaceAll('.', ',');
 
-/// Праворуч від програвача: паузи й розпізнаний текст вибраного кліпу.
-class TranscriptPanel extends ConsumerWidget {
-  const TranscriptPanel({super.key, required this.session});
+/// Праворуч від програвача: вкладки «Текст» і «План».
+class SidePanel extends ConsumerStatefulWidget {
+  const SidePanel({super.key, required this.session});
 
   final ProjectSession session;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SidePanel> createState() => _SidePanelState();
+}
+
+class _SidePanelState extends ConsumerState<SidePanel> {
+  var _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = widget.session;
     final clip = session.selectedClip;
+    // Щойно з'явився новий план — показуємо його.
+    ref.listen(planSourceProvider(session.dir), (previous, next) {
+      if (previous?.value != null || next.value == null) return;
+      setState(() => _tab = 1);
+    });
     return Panel(
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _PauseSettings(session: session),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1, color: AppColors.border),
-          ),
           Row(
             children: [
-              Text('Текст', style: Theme.of(context).textTheme.titleMedium),
+              for (final (i, label) in const ['Текст', 'План'].indexed) ...[
+                _Tab(label: label, selected: _tab == i, onTap: () => setState(() => _tab = i)),
+                const SizedBox(width: 6),
+              ],
               const Spacer(),
-              if (clip != null &&
+              if (_tab == 0 &&
+                  clip != null &&
                   clip.hasAudio &&
                   (clip.analysisState == AnalysisState.ready ||
                       clip.analysisState == AnalysisState.failed))
@@ -46,16 +60,45 @@ class TranscriptPanel extends ConsumerWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 8),
-          Expanded(child: _Body(session: session, clip: clip)),
+          const SizedBox(height: 12),
+          Expanded(
+            child: _tab == 0 ? _Body(session: session, clip: clip) : PlanView(session: session),
+          ),
         ],
       ),
     );
   }
 }
 
-class _PauseSettings extends ConsumerWidget {
-  const _PauseSettings({required this.session});
+class _Tab extends StatelessWidget {
+  const _Tab({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.background : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: selected ? AppColors.border : Colors.transparent),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: selected ? AppColors.text : AppColors.textMuted,
+              )),
+        ),
+      );
+}
+/// Вирізання пауз: перемикач, мінімальна пауза й підсумок для вибраного кліпу.
+class PauseSettings extends ConsumerWidget {
+  const PauseSettings({super.key, required this.session});
 
   final ProjectSession session;
 

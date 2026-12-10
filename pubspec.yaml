@@ -27,6 +27,10 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
+  # Каталог ресурсів: Claude посилається тільки на id звідси.
+  assets:
+    - assets/catalog.json
+
   # Ті самі файли ffmpeg бере для субтитрів (assets/fonts).
   fonts:
     - family: Inter

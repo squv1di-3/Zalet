@@ -14,6 +14,12 @@ class FakeRunner implements ProcessRunner {
   FakeHandler handler;
   final calls = <List<String>>[];
 
+  /// Останній запуск: що пішло в stdin і з яким оточенням.
+  String? lastStdin;
+  Map<String, String>? lastEnvironment;
+  bool? lastIncludeParent;
+  String? lastWorkingDirectory;
+
   @override
   Future<ProcessOutput> run(
     String executable,
@@ -28,6 +34,10 @@ class FakeRunner implements ProcessRunner {
     Future<void>? cancel,
   }) async {
     calls.add([executable, ...arguments]);
+    lastStdin = stdin;
+    lastEnvironment = environment;
+    lastIncludeParent = includeParentEnvironment;
+    lastWorkingDirectory = workingDirectory;
     await Future<void>.delayed(Duration.zero);
     // Обробник пише прогрес туди, де його слухають (ffmpeg — stdout, whisper — stderr).
     return handler(executable, arguments, onStdoutLine ?? onStderrLine);
@@ -95,10 +105,31 @@ String whisperJson() {
   return json;
 }
 
+/// Вивід `claude -p --output-format json` з готовим structured_output.
+ProcessOutput claudeOut(Map<String, Object?> data) => out(jsonEncode({
+      'type': 'result',
+      'subtype': 'success',
+      'is_error': false,
+      'result': jsonEncode(data),
+      'structured_output': data,
+      'modelUsage': {'claude-sonnet-5-5': {}},
+    }));
+
+/// Що «відповідає Claude» у фейковому запуску.
+Map<String, Object?> Function(String prompt) claudeAnswer = (_) => const {
+      'segments': [],
+      'dropped': [],
+      'fixes': [],
+      'effects': [],
+      'sfx': [],
+      'notes': '',
+    };
+
 /// Поводиться як справжні ffprobe, ffmpeg і whisper: створює вихідні файли.
 ProcessOutput fakeMedia(String exe, List<String> args, void Function(String)? onLine) {
   final name = p.basename(exe);
   if (name.startsWith('ffprobe')) return out(probeJson);
+  if (name.startsWith('claude')) return claudeOut(claudeAnswer(''));
   if (name.startsWith('whisper')) {
     onLine?.call('whisper_print_progress_callback: progress =  50%');
     final base = args[args.indexOf('-of') + 1];

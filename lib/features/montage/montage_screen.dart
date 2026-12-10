@@ -8,6 +8,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/panel.dart';
 import '../../widgets/tools_banner.dart';
 import 'clips_panel.dart';
+import 'plan_bar.dart';
 import 'project_picker.dart';
 import 'timeline.dart';
 import 'transcript_panel.dart';
@@ -64,6 +65,8 @@ class MontageScreen extends ConsumerWidget {
               onClose: controller.dismissMessage,
             ),
           const SizedBox(height: 16),
+          PlanBar(session: session),
+          const SizedBox(height: 16),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,7 +75,7 @@ class MontageScreen extends ConsumerWidget {
                 const SizedBox(width: 16),
                 Expanded(child: _PlayerPanel(session: session)),
                 const SizedBox(width: 16),
-                SizedBox(width: 360, child: TranscriptPanel(session: session)),
+                SizedBox(width: 360, child: SidePanel(session: session)),
               ],
             ),
           ),
