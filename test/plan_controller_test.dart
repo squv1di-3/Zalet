@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:zalet/models/app_settings.dart';
 import 'package:zalet/models/catalog.dart';
 import 'package:zalet/models/edit_plan.dart';
+import 'package:zalet/services/plan_edit.dart';
 import 'package:zalet/services/settings_store.dart';
 import 'package:zalet/state/plan_controller.dart';
 import 'package:zalet/state/project_controller.dart';
@@ -164,5 +165,33 @@ void main() {
     expect(await c.read(planControllerProvider.notifier).generate(useClaude: true), isFalse);
     expect(c.read(planControllerProvider).error, contains('ще аналізуються'));
     await c.read(projectControllerProvider.notifier).whenIdle();
+  });
+
+  test('manual edits rebuild the plan and can be undone', () async {
+    await ready();
+    final controller = c.read(planControllerProvider.notifier);
+    await controller.generate(useClaude: false);
+    final first = await plan();
+    expect(controller.canUndo, isFalse);
+
+    await controller.edit((d) => setMusic(d, 'music_calm'));
+    expect((await plan()).music, 'music_calm');
+    final piece = first.segments.first;
+    await controller.edit((d) => removeSegment(d, piece));
+    final cut = await plan();
+    expect(cut.durationMs, lessThan(first.durationMs));
+    expect(cut.dropped.single.reason, 'Прибрано вручну');
+    expect(cut.music, 'music_calm');
+
+    // Правка, після якої не лишилося б нічого, не зберігається.
+    await controller.edit((d) => d.copyWith(segments: const []));
+    expect(c.read(planControllerProvider).error, 'У плані немає жодного шматка відео');
+    expect((await plan()).durationMs, cut.durationMs);
+
+    await controller.undo();
+    expect((await plan()).durationMs, first.durationMs);
+    await controller.undo();
+    expect((await plan()).music, isNull);
+    expect(controller.canUndo, isFalse);
   });
 }

@@ -29,7 +29,11 @@ class _ClipVideoViewState extends ConsumerState<ClipVideoView> {
   @override
   void initState() {
     super.initState();
-    _player.open(Media(widget.path), play: false);
+    // Прохання перемотати могло прийти разом із вибором кліпу, ще до створення
+    // програвача: тоді відкриваємо файл одразу з того місця.
+    final pending = ref.read(seekRequestProvider);
+    final start = pending?.path == widget.path ? Duration(milliseconds: pending!.ms) : null;
+    _player.open(Media(widget.path, start: start), play: false);
     _position = _player.stream.position.listen((d) {
       if (mounted) ref.read(playerPositionProvider.notifier).set(widget.path, d.inMilliseconds);
     });

@@ -8,6 +8,17 @@
     {"id": "punch_in", "type": "effect", "name": "Різкий зум-акцент", "tags": ["акцент", "жарт", "динамічний"], "duration": 0.5},
     {"id": "zoom_out", "type": "effect", "name": "Плавне віддалення", "tags": ["завершення", "пауза", "спокійний"], "duration": 1.2},
     {"id": "shake", "type": "effect", "name": "Тряска", "tags": ["удар", "сюрприз", "динамічний"], "duration": 0.4},
-    {"id": "flash", "type": "effect", "name": "Білий спалах", "tags": ["перехід", "сюрприз"], "duration": 0.25}
+    {"id": "flash", "type": "effect", "name": "Білий спалах", "tags": ["перехід", "сюрприз"], "duration": 0.25},
+
+    {"id": "sfx_whoosh", "type": "sfx", "name": "Свист переходу", "tags": ["перехід", "склейка"], "path": "sfx/whoosh.wav", "duration": 0.5},
+    {"id": "sfx_pop", "type": "sfx", "name": "Поп", "tags": ["поява", "пункт списку", "легкий"], "path": "sfx/pop.wav", "duration": 0.14},
+    {"id": "sfx_click", "type": "sfx", "name": "Клік", "tags": ["акцент", "тихий"], "path": "sfx/click.wav", "duration": 0.06},
+    {"id": "sfx_ding", "type": "sfx", "name": "Дзвіночок", "tags": ["порада", "правильно", "ідея"], "path": "sfx/ding.wav", "duration": 1.1},
+    {"id": "sfx_boom", "type": "sfx", "name": "Удар", "tags": ["сюрприз", "головна думка", "динамічний"], "path": "sfx/boom.wav", "duration": 0.9},
+    {"id": "sfx_riser", "type": "sfx", "name": "Наростання", "tags": ["інтрига", "перед головним"], "path": "sfx/riser.wav", "duration": 1.4},
+
+    {"id": "music_calm", "type": "music", "name": "Спокійна", "tags": ["розповідь", "тепла", "спокійний"], "path": "music/calm.m4a"},
+    {"id": "music_medium", "type": "music", "name": "Жвава", "tags": ["порада", "влог", "середній"], "path": "music/medium.m4a"},
+    {"id": "music_dynamic", "type": "music", "name": "Енергійна", "tags": ["огляд", "гумор", "динамічний"], "path": "music/dynamic.m4a"}
   ]
 }

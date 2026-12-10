@@ -30,6 +30,8 @@ flutter:
   # Каталог ресурсів: Claude посилається тільки на id звідси.
   assets:
     - assets/catalog.json
+    - assets/sfx/
+    - assets/music/
 
   # Ті самі файли ffmpeg бере для субтитрів (assets/fonts).
   fonts:

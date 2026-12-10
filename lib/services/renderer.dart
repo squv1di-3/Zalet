@@ -56,6 +56,9 @@ class RenderJournal {
   };
 }
 
+/// Файл звуку чи музики з каталогу: назва й вміст.
+typedef SoundAsset = ({String fileName, List<int> bytes});
+
 /// Відбиток плану й оригіналів (FNV-1a), щоб знати, чи можна продовжити рендер.
 String planHash(EditPlan plan, List<RenderPart> parts) {
   final text = jsonEncode({
@@ -117,6 +120,7 @@ class Renderer {
     required List<int> fontBytes,
     required String fontFileName,
     required String fontFamily,
+    Map<String, SoundAsset> sounds = const {},
     void Function(RenderProgress progress)? onProgress,
     Future<void>? cancel,
   }) async {
@@ -215,10 +219,36 @@ class Renderer {
       list.writeln("file 'parts/${part.name}.mkv'");
     }
     await File(p.join(dir, 'concat.txt')).writeAsString(list.toString());
+
+    // Музика й звуки: копії в папці рендеру, зведення під час склейки.
+    Future<String?> soundFile(String id) async {
+      final sound = sounds[id];
+      if (sound == null) return null;
+      final name = 'sounds/${sound.fileName}';
+      final file = File(p.join(dir, name));
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(sound.bytes);
+      return name;
+    }
+
+    final totalMs = msAtFrame(totalFrames);
+    final musicFile = plan.music == null ? null : await soundFile(plan.music!);
+    final music = musicFile == null ? null : MixSound(musicFile);
+    final sfx = <MixSound>[];
+    for (final cue in plan.sfx) {
+      final file = await soundFile(cue.id);
+      if (file != null && cue.atMs < totalMs) sfx.add(MixSound(file, cue.atMs));
+    }
+    String? mix;
+    if (music != null || sfx.isNotEmpty) {
+      mix = 'mix.graph';
+      await File(p.join(dir, mix))
+          .writeAsString(mixGraph(durationMs: totalMs, music: music, sfx: sfx));
+    }
     await Directory(p.dirname(output)).create(recursive: true);
     final temp = '$output.part';
     final out = await _run(
-      concatArgs(listFile: 'concat.txt', output: temp),
+      concatArgs(listFile: 'concat.txt', output: temp, graphFile: mix, music: music, sfx: sfx),
       dir,
       Duration(seconds: 300 + totalFrames ~/ 10),
       cancel,

@@ -200,11 +200,61 @@ List<String> partArgs(RenderPart part, {required String graphFile, required Stri
   '-f', 'matroska', output,
 ];
 
+/// Звук, який накладається на готове відео: файл і момент (для звуків).
+class MixSound {
+  const MixSound(this.file, [this.atMs = 0]);
+
+  final String file;
+  final int atMs;
+}
+
+/// Гучність музики й звуків відносно голосу.
+const _musicVolume = 0.25;
+const _sfxVolume = 0.6;
+
+/// Граф зведення: голос + музика (стишується, поки звучить голос) + звуки.
+/// Входи ffmpeg: 0 — склеєне відео, далі музика (якщо є), далі звуки по черзі.
+String mixGraph({required int durationMs, MixSound? music, List<MixSound> sfx = const []}) {
+  const format = 'aresample=$_sampleRate,aformat=sample_fmts=fltp:channel_layouts=stereo';
+  final seconds = _n(durationMs / 1000);
+  final chains = <String>[];
+  final mix = <String>['[voice]'];
+  var input = 1;
+  if (music != null) {
+    final fade = min(1000, durationMs);
+    chains
+      ..add('[0:a]$format,asplit=2[voice][key]')
+      ..add('[${input++}:a]$format,volume=$_musicVolume,atrim=duration=$seconds,'
+          'afade=t=out:st=${_n((durationMs - fade) / 1000)}:d=${_n(fade / 1000)}[bg]')
+      ..add('[bg][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[ducked]');
+    mix.add('[ducked]');
+  } else {
+    chains.add('[0:a]$format[voice]');
+  }
+  for (final (i, sound) in sfx.indexed) {
+    chains.add('[${input++}:a]$format,volume=$_sfxVolume,adelay=${sound.atMs}:all=1[s$i]');
+    mix.add('[s$i]');
+  }
+  chains.add('${mix.join()}amix=inputs=${mix.length}:duration=first:normalize=0,'
+      'alimiter=limit=0.95:level=disabled[a]');
+  return '${chains.join(';\n')}\n';
+}
+
 /// Склеює готові частини без перекодування відео; звук стискається в AAC.
-List<String> concatArgs({required String listFile, required String output}) => [
+/// З [graphFile] накладає музику й звуки (див. [mixGraph]).
+List<String> concatArgs({
+  required String listFile,
+  required String output,
+  String? graphFile,
+  MixSound? music,
+  List<MixSound> sfx = const [],
+}) => [
   '-hide_banner', '-nostdin', '-y', '-nostats', //
   '-f', 'concat', '-safe', '0', '-i', listFile,
-  '-map', '0:v', '-map', '0:a',
+  if (music != null) ...['-stream_loop', '-1', '-i', music.file],
+  for (final sound in sfx) ...['-i', sound.file],
+  if (graphFile != null) ...['-/filter_complex', graphFile],
+  '-map', '0:v', '-map', graphFile == null ? '0:a' : '[a]',
   '-c:v', 'copy',
   '-c:a', 'aac', '-b:a', '192k',
   '-movflags', '+faststart',

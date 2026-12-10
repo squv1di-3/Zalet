@@ -23,6 +23,11 @@ final subtitleFontProvider = FutureProvider<List<int>>(
   (ref) async => (await rootBundle.load(kSubtitleFontAsset)).buffer.asUint8List(),
 );
 
+/// Байти звуку чи музики з асетів (шлях з каталогу). У тестах підміняється.
+final soundBytesProvider = FutureProvider.family<List<int>, String>(
+  (ref, path) async => (await rootBundle.load('assets/$path')).buffer.asUint8List(),
+);
+
 /// Частини рендеру для плану: кожен шматок — з оригіналу (не з proxy).
 List<RenderPart> renderParts(ProjectSession session, EditPlan plan) => splitPlan(plan, {
   for (final c in session.project.clips)
@@ -109,6 +114,16 @@ class RenderController extends Notifier<RenderJob> {
     try {
       final settings = await ref.read(settingsProvider.future);
       final font = await ref.read(subtitleFontProvider.future);
+      final catalog = await ref.read(catalogProvider.future);
+      final sounds = <String, SoundAsset>{};
+      for (final id in {?plan.music, for (final cue in plan.sfx) cue.id}) {
+        final path = catalog.byId(id)?.path;
+        if (path == null) continue;
+        sounds[id] = (
+          fileName: p.basename(path),
+          bytes: await ref.read(soundBytesProvider(path).future),
+        );
+      }
       final output =
           await Renderer(
             ref.read(processRunnerProvider),
@@ -121,6 +136,7 @@ class RenderController extends Notifier<RenderJob> {
             fontBytes: font,
             fontFileName: p.basename(kSubtitleFontAsset),
             fontFamily: kSubtitleFontFamily,
+            sounds: sounds,
             cancel: cancel.future,
             onProgress: (pr) {
               if (ref.mounted) {

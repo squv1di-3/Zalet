@@ -46,6 +46,7 @@ String buildEditPrompt({
 }) {
   final effects = catalog.of(AssetType.effect);
   final sfx = catalog.of(AssetType.sfx);
+  final music = catalog.of(AssetType.music);
   String item(CatalogItem i) => '- ${i.id} — ${i.name}'
       '${i.tags.isEmpty ? '' : ' (${i.tags.join(', ')})'}'
       '${i.durationMs == null ? '' : ', типово ${_sec(i.durationMs!)} с'}';
@@ -84,8 +85,11 @@ String buildEditPrompt({
    номер слова й правильне написання одним словом. Стиль мовлення не переписуй.
 7. effects — тільки id з переліку ефектів, у моменти акцентів; at — секунда кліпу,
    яка лишається у відео. duration можна не міняти.
-8. sfx — тільки id з переліку звуків. Якщо перелік порожній, поверни [].
-9. notes — 1–3 речення українською: що зроблено й чому.
+8. sfx — тільки id з переліку звуків, лише там, де звук справді допомагає
+   (перехід, поява пункту, головна думка). Не частіше за ефекти. at — як в effects.
+9. music — id однієї фонової мелодії під настрій ролика або "" без музики.
+   Програма сама робить її тихішою, поки людина говорить.
+10. notes — 1–3 речення українською: що зроблено й чому.
 
 Темп: ${_tempoRule(project.tempo)}
 
@@ -94,6 +98,9 @@ ${effects.isEmpty ? '(немає)' : effects.map(item).join('\n')}
 
 Звуки:
 ${sfx.isEmpty ? '(немає)' : sfx.map(item).join('\n')}
+
+Музика:
+${music.isEmpty ? '(немає)' : music.map(item).join('\n')}
 
 Кліпи в порядку зйомки:
 
@@ -106,6 +113,7 @@ Map<String, Object?> editSchema({
   required List<String> clipIds,
   required List<String> effectIds,
   required List<String> sfxIds,
+  List<String> musicIds = const [],
 }) {
   Map<String, Object?> obj(Map<String, Object?> props, List<String> required) => {
         'type': 'object',
@@ -148,6 +156,7 @@ Map<String, Object?> editSchema({
     },
     'effects': cues(effectIds, duration: true),
     'sfx': cues(sfxIds),
+    'music': {'type': 'string', 'enum': ['', ...musicIds]},
     'notes': {'type': 'string'},
-  }, ['segments', 'dropped', 'fixes', 'effects', 'sfx', 'notes']);
+  }, ['segments', 'dropped', 'fixes', 'effects', 'sfx', 'music', 'notes']);
 }

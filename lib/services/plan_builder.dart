@@ -124,7 +124,7 @@ EditPlan buildPlan({
   final duration = out;
   List<PlacedCue> place(List<SourceCue> cues, AssetType type, String what) {
     final placed = <PlacedCue>[];
-    for (final cue in cues) {
+    for (final (index, cue) in cues.indexed) {
       final item = catalog.byId(cue.id);
       if (item == null || item.type != type) {
         warnings.add('Пропущено $what «${cue.id}»: його немає в каталозі');
@@ -144,13 +144,20 @@ EditPlan buildPlan({
         continue;
       }
       final length = cue.durationMs ?? item.durationMs ?? 500;
-      placed.add(PlacedCue(item.id, at, max(40, min(length, duration - at))));
+      placed.add(PlacedCue(item.id, at, max(40, min(length, duration - at)), index));
     }
     return placed..sort((a, b) => a.atMs.compareTo(b.atMs));
   }
 
+  var music = decisions.music;
+  if (music != null && catalog.byId(music)?.type != AssetType.music) {
+    warnings.add('Пропущено музику «$music»: її немає в каталозі');
+    music = null;
+  }
+
   return EditPlan(
     source: source,
+    music: music,
     segments: segments,
     subtitles: subtitles,
     effects: place(decisions.effects, AssetType.effect, 'ефект'),

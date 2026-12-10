@@ -208,7 +208,23 @@ void main() {
     expect(find.text('Відео 0:02 із 0:20 · склейок 1 · ефектів 1'), findsOneWidget);
     expect(find.text('Лишив найкращий дубль.'), findsOneWidget);
     expect(find.text('повтор фрази'), findsOneWidget);
-    expect(find.text('Різкий зум-акцент'), findsOneWidget);
+    expect(find.text('Різкий зум-акцент'), findsNWidgets(2)); // у списку й на таймлайні
+
+    // Таймлайн: клік по шматку вибирає його й ставить курсор; з'являються правки.
+    final remove = find.widgetWithText(TextButton, 'Прибрати');
+    expect(tester.widget<TextButton>(remove).onPressed, isNull);
+    expect(find.byKey(const ValueKey('playhead')), findsNothing);
+    await tester.tapAt(tester.getTopLeft(find.byKey(const ValueKey('ruler'))) + const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('playhead')), findsOneWidget);
+    expect(find.text('Музика: немає'), findsOneWidget);
+    await tester.tap(find.text('Звук'));
+    await tester.pumpAndSettle();
+    expect(find.text('Дзвіночок'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Крупніше'));
+    await tester.pumpAndSettle();
     expect(find.text('Новий план'), findsOneWidget);
     expect(find.text('Зробити відео'), findsOneWidget);
     await tester.tap(find.text('Новий план'));

@@ -79,10 +79,60 @@ class PlanJob {
 class PlanController extends Notifier<PlanJob> {
   Completer<void>? _cancel;
 
+  /// Рішення до ручних правок, щоб їх можна було скасувати.
+  final _history = <PlanSource>[];
+  Future<void> _editing = Future.value();
+
   @override
   PlanJob build() {
     ref.onDispose(cancel);
+    // Інший проєкт — інша історія правок.
+    ref.watch(projectControllerProvider.select((s) => s?.dir));
+    _history.clear();
     return const PlanJob();
+  }
+
+  bool get canUndo => _history.isNotEmpty;
+
+  /// Ручна правка плану (див. `plan_edit.dart`). Правки виконуються по черзі.
+  Future<void> edit(EditDecisions Function(EditDecisions d) change) =>
+      _editing = _editing.then((_) => _apply((source) {
+            final next = source.withDecisions(change(source.decisions));
+            _history.add(source);
+            return next;
+          }));
+
+  Future<void> undo() => _editing = _editing.then((_) async {
+        if (_history.isEmpty) return;
+        final previous = _history.removeLast();
+        await _apply((_) => previous);
+      });
+
+  Future<void> _apply(PlanSource Function(PlanSource current) next) async {
+    final session = ref.read(projectControllerProvider);
+    if (session == null || state.busy) return;
+    final current = await ref.read(planSourceProvider(session.dir).future);
+    if (current == null) return;
+    final length = _history.length;
+    try {
+      final source = next(current);
+      // Не зберігаємо правку, після якої план не збирається.
+      buildPlan(
+        project: session.project,
+        source: source,
+        transcripts: await _readTranscripts(session),
+        catalog: await ref.read(catalogProvider.future),
+      );
+      await writeJsonAtomic(File(p.join(session.dir, kPlanFile)), source.toJson());
+      ref.invalidate(planSourceProvider(session.dir));
+      state = const PlanJob();
+    } on PlanException catch (e) {
+      if (_history.length > length) _history.removeLast();
+      state = PlanJob(error: e.message);
+    } on FileSystemException catch (e) {
+      if (_history.length > length) _history.removeLast();
+      state = PlanJob(error: 'Не вдалося зберегти план: ${e.message}');
+    }
   }
 
   void cancel() {
@@ -143,6 +193,7 @@ class PlanController extends Notifier<PlanJob> {
           clipIds: [for (final c in project.clips) if (c.durationMs > 0) c.id],
           effectIds: [for (final i in catalog.of(AssetType.effect)) i.id],
           sfxIds: [for (final i in catalog.of(AssetType.sfx)) i.id],
+          musicIds: [for (final i in catalog.of(AssetType.music)) i.id],
         );
         var prompt =
             buildEditPrompt(project: project, transcripts: transcripts, catalog: catalog);
@@ -166,6 +217,7 @@ class PlanController extends Notifier<PlanJob> {
       if (ref.read(projectControllerProvider)?.dir != session.dir) return false; // проєкт закрили
       await writeJsonAtomic(File(p.join(session.dir, kPlanFile)), result.toJson());
       ref.invalidate(planSourceProvider(session.dir));
+      _history.clear();
       state = const PlanJob();
       return true;
     } on ClaudeLimitException catch (e) {

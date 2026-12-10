@@ -110,6 +110,7 @@ class EditDecisions {
     this.fixes = const [],
     this.effects = const [],
     this.sfx = const [],
+    this.music,
     this.notes = '',
   });
 
@@ -122,6 +123,10 @@ class EditDecisions {
       fixes: [for (final e in list('fixes')) WordFix.fromJson(e)],
       effects: [for (final e in list('effects')) SourceCue.fromJson(e)],
       sfx: [for (final e in list('sfx')) SourceCue.fromJson(e)],
+      music: switch (json['music']) {
+        final String id when id.isNotEmpty => id,
+        _ => null,
+      },
       notes: '${json['notes'] ?? ''}',
     );
   }
@@ -131,7 +136,26 @@ class EditDecisions {
   final List<WordFix> fixes;
   final List<SourceCue> effects;
   final List<SourceCue> sfx;
+
+  /// Id фонової музики з каталогу; null — без музики.
+  final String? music;
   final String notes;
+
+  EditDecisions copyWith({
+    List<SourceRange>? segments,
+    List<SourceRange>? dropped,
+    List<SourceCue>? effects,
+    List<SourceCue>? sfx,
+    String? Function()? music,
+  }) => EditDecisions(
+        segments: segments ?? this.segments,
+        dropped: dropped ?? this.dropped,
+        fixes: fixes,
+        effects: effects ?? this.effects,
+        sfx: sfx ?? this.sfx,
+        music: music == null ? this.music : music(),
+        notes: notes,
+      );
 
   Map<String, Object?> toJson() => {
         'segments': [for (final s in segments) s.toJson()],
@@ -139,6 +163,7 @@ class EditDecisions {
         'fixes': [for (final f in fixes) f.toJson()],
         'effects': [for (final e in effects) e.toJson()],
         'sfx': [for (final e in sfx) e.toJson()],
+        'music': music ?? '',
         'notes': notes,
       };
 }
@@ -165,6 +190,15 @@ class PlanSource {
       );
 
   static const formatVersion = 1;
+
+  PlanSource withDecisions(EditDecisions decisions) => PlanSource(
+        decisions: decisions,
+        tempo: tempo,
+        createdAt: createdAt,
+        byClaude: byClaude,
+        model: model,
+        clipIds: clipIds,
+      );
 
   final EditDecisions decisions;
 
@@ -279,9 +313,12 @@ class SubtitleStyle {
 
 /// Ефект чи звук на фінальному відео.
 class PlacedCue {
-  const PlacedCue(this.id, this.atMs, this.durationMs);
+  const PlacedCue(this.id, this.atMs, this.durationMs, [this.sourceIndex]);
 
   final String id;
+
+  /// Номер у списку рішень, з якого взято (для ручного видалення).
+  final int? sourceIndex;
   final int atMs;
   final int durationMs;
 
@@ -299,6 +336,7 @@ class EditPlan {
     this.style = const SubtitleStyle(),
     this.effects = const [],
     this.sfx = const [],
+    this.music,
     this.dropped = const [],
     this.warnings = const [],
   });
@@ -313,6 +351,9 @@ class EditPlan {
   final SubtitleStyle style;
   final List<PlacedCue> effects;
   final List<PlacedCue> sfx;
+
+  /// Id фонової музики з каталогу.
+  final String? music;
 
   /// Викинуті дублі й шматки з поясненням.
   final List<SourceRange> dropped;
@@ -335,6 +376,7 @@ class EditPlan {
         },
         'effects': [for (final e in effects) e.toJson()],
         'sfx': [for (final e in sfx) e.toJson()],
+        'music': ?music,
         'dropped': [for (final d in dropped) d.toJson()],
         'warnings': warnings,
       };

@@ -81,7 +81,7 @@ class MontageScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           SizedBox(
-            height: Timeline.height,
+            height: Timeline.heightFor(context),
             child: Timeline(session: session, onSelect: controller.select),
           ),
         ],
