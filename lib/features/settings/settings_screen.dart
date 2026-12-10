@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/app_settings.dart';
+import '../../models/publication.dart';
 import '../../services/tool_check.dart';
 import '../../state/providers.dart';
 import '../../theme/app_colors.dart';
@@ -47,6 +48,8 @@ class SettingsScreen extends ConsumerWidget {
                       status: statuses.isLoading ? null : statuses.value?[tool],
                     ),
                   _ProjectsDirRow(dir: settings.projectsDir),
+                  const SizedBox(height: 12),
+                  _HashtagsRow(tags: settings.hashtags),
                 ],
               ),
             ),
@@ -233,6 +236,36 @@ class _ProjectsDirRow extends ConsumerWidget {
 }
 
 /// Поле шляху: зберігає, коли натиснули Enter або перейшли в інше поле.
+class _HashtagsRow extends ConsumerWidget {
+  const _HashtagsRow({required this.tags});
+
+  final List<String> tags;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Постійні хештеги', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        const Text(
+          'Додаються до кожного відео. Через пробіл.',
+          style: TextStyle(color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 10),
+        _PathField(
+          value: tags.join(' '),
+          hint: '#мійканал #гумор',
+          onCommit: (value) => _guard(
+            context,
+            () => ref.read(settingsProvider.notifier).setHashtags(parseHashtags(value)),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _PathField extends StatefulWidget {
   const _PathField({required this.value, required this.hint, required this.onCommit});
 

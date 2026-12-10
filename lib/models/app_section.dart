@@ -4,7 +4,7 @@ enum AppSection {
   create('Створити', Icons.auto_awesome_outlined, ready: true),
   contentPlan('Контент-план', Icons.calendar_month_outlined, ready: false),
   montage('Монтаж', Icons.movie_creation_outlined, ready: true),
-  publish('Публікація', Icons.send_outlined, ready: false),
+  publish('Публікація', Icons.send_outlined, ready: true),
   analytics('Аналітика', Icons.insights_outlined, ready: false),
   settings('Налаштування', Icons.tune, ready: true);
 

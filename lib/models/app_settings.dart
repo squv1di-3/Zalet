@@ -24,6 +24,7 @@ class AppSettings {
     this.projectsDir = '',
     this.lastProjectDir = '',
     this.microphone = '',
+    this.hashtags = const [],
   });
 
   factory AppSettings.fromJson(Map<String, Object?> json) {
@@ -41,6 +42,7 @@ class AppSettings {
       projectsDir: text('projectsDir'),
       lastProjectDir: text('lastProjectDir'),
       microphone: text('microphone'),
+      hashtags: [for (final t in json['hashtags'] as List? ?? const []) '$t'],
     );
   }
 
@@ -55,6 +57,9 @@ class AppSettings {
   /// Мікрофон для голосового вводу; порожньо — перший знайдений.
   final String microphone;
 
+  /// Постійні хештеги: додаються до кожного відео.
+  final List<String> hashtags;
+
   String path(Tool tool) => tools[tool] ?? '';
 
   AppSettings _copy({
@@ -62,12 +67,16 @@ class AppSettings {
     String? projectsDir,
     String? lastProjectDir,
     String? microphone,
+    List<String>? hashtags,
   }) => AppSettings(
     tools: tools ?? this.tools,
     projectsDir: projectsDir ?? this.projectsDir,
     lastProjectDir: lastProjectDir ?? this.lastProjectDir,
     microphone: microphone ?? this.microphone,
+    hashtags: hashtags ?? this.hashtags,
   );
+
+  AppSettings withHashtags(List<String> tags) => _copy(hashtags: tags);
 
   AppSettings withMicrophone(String name) => _copy(microphone: name);
 
@@ -83,5 +92,6 @@ class AppSettings {
         'projectsDir': projectsDir,
         'lastProjectDir': lastProjectDir,
         'microphone': microphone,
+        'hashtags': hashtags,
       };
 }

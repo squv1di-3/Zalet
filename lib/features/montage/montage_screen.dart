@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/app_section.dart';
 import '../../models/project.dart';
 import '../../state/project_controller.dart';
+import '../../state/providers.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/panel.dart';
@@ -44,6 +46,14 @@ class MontageScreen extends ConsumerWidget {
                   onPressed: () => pickClips(ref),
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('Додати кліпи'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: project.clips.isEmpty
+                      ? null
+                      : () => ref.read(sectionProvider.notifier).select(AppSection.publish),
+                  icon: const Icon(Icons.send_outlined, size: 18),
+                  label: const Text('Опублікувати'),
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton(

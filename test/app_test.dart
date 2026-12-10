@@ -11,6 +11,8 @@ import 'package:zalet/models/app_settings.dart';
 import 'package:zalet/models/catalog.dart';
 import 'package:zalet/models/edit_plan.dart';
 import 'package:zalet/models/project.dart';
+import 'package:zalet/models/publication.dart';
+import 'package:zalet/state/publish_controller.dart';
 import 'package:zalet/models/script.dart';
 import 'package:zalet/models/transcript.dart';
 import 'package:zalet/features/montage/player_state.dart';
@@ -84,6 +86,21 @@ final demoSession = ProjectSession(
 /// Виклики повного екрана з телесуфлера.
 final fullScreen = <bool>[];
 
+/// Публікація без диска.
+class FakePublication extends PublicationController {
+  @override
+  Future<Publication> build() async => const Publication(
+    captions: {
+      CaptionStyle.funny: {PublishPlatform.tiktok: 'смішний опис'},
+      CaptionStyle.short: {PublishPlatform.tiktok: 'коротко'},
+    },
+    hashtags: ['#кава'],
+  );
+
+  @override
+  Future<void> flush() async {}
+}
+
 /// Банк ідей без диска.
 class FakeIdeas extends IdeaController {
   @override
@@ -110,6 +127,7 @@ Widget app({
         projectListProvider.overrideWith((ref) async => projects),
         projectControllerProvider.overrideWith(() => FakeProject(session)),
         ideaControllerProvider.overrideWith(FakeIdeas.new),
+        publicationProvider.overrideWith(FakePublication.new),
         longCutListProvider.overrideWith((ref) async => const []),
         fullScreenProvider.overrideWithValue((on) async => fullScreen.add(on)),
         transcriptProvider.overrideWith((ref, path) async => transcript),
@@ -398,6 +416,35 @@ void main() {
     await tester.tap(find.text('До ідей'));
     await tester.pumpAndSettle();
     expect(find.text('Банк ідей'), findsOneWidget);
+  });
+
+  testWidgets('publish screen: button in montage, captions and hashtags', (tester) async {
+    await tester.pumpWidget(app(allOk: true, session: demoSession));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Опублікувати'));
+    await tester.pumpAndSettle();
+    expect(find.text('Згенерувати ще'), findsOneWidget);
+    expect(find.text('смішний опис'), findsOneWidget);
+    expect(find.text('#кава'), findsOneWidget);
+
+    await tester.tap(find.text('Короткий'));
+    await tester.pumpAndSettle();
+    expect(find.text('коротко'), findsOneWidget);
+    expect(find.text('смішний опис'), findsNothing);
+
+    await tester.enterText(find.byKey(const ValueKey('hashtag-input')), 'ранок #Кава');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('#ранок'), findsOneWidget);
+    expect(find.text('#кава'), findsOneWidget);
+    await tester.tap(find.byTooltip('Видалити').first);
+    await tester.pumpAndSettle();
+    expect(find.text('#кава'), findsNothing);
+
+    await tester.tap(find.text('До монтажу'));
+    await tester.pumpAndSettle();
+    expect(find.text('Опублікувати'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1)); // таймер збереження
   });
 
   testWidgets('menu opens stubs and settings', (tester) async {

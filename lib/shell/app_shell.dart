@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/create/create_screen.dart';
 import '../features/montage/montage_screen.dart';
+import '../features/publish/publish_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/stubs/stub_screen.dart';
 import '../models/app_section.dart';
@@ -12,6 +13,7 @@ import '../state/create_controller.dart';
 import '../state/long_cut_controller.dart';
 import '../state/project_controller.dart';
 import '../state/providers.dart';
+import '../state/publish_controller.dart';
 import '../state/voice_controller.dart';
 import 'side_menu.dart';
 
@@ -36,7 +38,10 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// Перед закриттям вікна зберігаємо проєкт і знімаємо позначку «відкритий».
   Future<AppExitResponse> _beforeExit() async {
     try {
-      // Мікрофон вимикаємо, банк ідей дописуємо.
+      // Мікрофон вимикаємо, тексти публікації й банк ідей дописуємо.
+      if (ref.read(projectControllerProvider) != null) {
+        await ref.read(publicationProvider.notifier).flush();
+      }
       ref.read(voiceControllerProvider.notifier).cancel();
       ref.read(longCutControllerProvider.notifier).cancel();
       await ref.read(ideaControllerProvider.notifier).flush();
@@ -69,6 +74,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             child: switch (section) {
               AppSection.create => const CreateScreen(),
               AppSection.montage => const MontageScreen(),
+              AppSection.publish => const PublishScreen(),
               AppSection.settings => const SettingsScreen(),
               _ => StubScreen(section: section),
             },

@@ -71,6 +71,8 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
 
   Future<void> setMicrophone(String name) => _apply((s) => s.withMicrophone(name));
 
+  Future<void> setHashtags(List<String> tags) => _apply((s) => s.withHashtags(tags));
+
   /// Повертає знайдений шлях або null.
   Future<String?> detect(Tool tool) async {
     final current = state.value ?? await future;
