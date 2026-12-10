@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/idea.dart';
 import '../../state/create_controller.dart';
+import '../../state/long_cut_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/panel.dart';
 import 'idea_form.dart';
+import 'long_cut_screen.dart';
 import 'script_view.dart';
 
 /// Екран «Створити»: банк ідей ліворуч, вибрана ідея праворуч.
@@ -15,6 +17,7 @@ class CreateScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(longCutControllerProvider.select((s) => s.open))) return const LongCutScreen();
     final state = ref.watch(ideaControllerProvider);
     final bank = state.value;
     if (bank == null) {
@@ -41,10 +44,20 @@ class CreateScreen extends ConsumerWidget {
               if (saved != null)
                 'збережено о ${two(saved.hour)}:${two(saved.minute)}:${two(saved.second)}',
             ].join(' · '),
-            trailing: FilledButton.icon(
-              onPressed: controller.add,
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Нова ідея'),
+            trailing: Row(
+              children: [
+                OutlinedButton.icon(
+                  onPressed: ref.read(longCutControllerProvider.notifier).show,
+                  icon: const Icon(Icons.content_cut, size: 18),
+                  label: const Text('Нарізати довге відео'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: controller.add,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Нова ідея'),
+                ),
+              ],
             ),
           ),
           if (bank.message != null)

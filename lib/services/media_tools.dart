@@ -155,6 +155,43 @@ class MediaTools {
     await _finish(out, part, output, 'зробити proxy');
   }
 
+  /// Вирізає фрагмент у новий файл. Перекодовує, щоб межі були точні,
+  /// а не по найближчому ключовому кадру.
+  Future<void> cut(
+    String source,
+    String output,
+    Duration start,
+    Duration length, {
+    void Function(double progress)? onProgress,
+    Future<void>? cancel,
+  }) async {
+    final part = '$output.part';
+    final totalUs = max(1, length.inMicroseconds);
+    String seconds(Duration d) => (d.inMilliseconds / 1000).toStringAsFixed(3);
+    final out = await _start(
+      ffmpeg,
+      [
+        '-hide_banner', '-nostdin', '-y', '-nostats', //
+        '-ss', seconds(start), '-i', source, '-t', seconds(length),
+        '-map', '0:v:0', '-map', '0:a:0?',
+        '-vf', 'format=yuv420p',
+        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+        '-c:a', 'aac', '-b:a', '192k',
+        '-movflags', '+faststart',
+        '-progress', 'pipe:1',
+        '-f', 'mp4', part,
+      ],
+      Duration(seconds: max(600, length.inSeconds * 20)),
+      onStdoutLine: (line) {
+        if (onProgress == null || !line.startsWith('out_time_us=')) return;
+        final us = int.tryParse(line.substring('out_time_us='.length));
+        if (us != null && us >= 0) onProgress((us / totalUs).clamp(0.0, 1.0));
+      },
+      cancel: cancel,
+    );
+    await _finish(out, part, output, 'вирізати фрагмент');
+  }
+
   /// Звук для whisper і пошуку тиші: 16 кГц, моно, WAV.
   Future<void> extractAudio(String source, String output, Duration duration,
       {Future<void>? cancel}) async {

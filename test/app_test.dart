@@ -17,6 +17,7 @@ import 'package:zalet/features/montage/player_state.dart';
 import 'package:zalet/services/tool_check.dart';
 import 'package:zalet/services/renderer.dart';
 import 'package:zalet/state/create_controller.dart';
+import 'package:zalet/state/long_cut_controller.dart';
 import 'package:zalet/state/plan_controller.dart';
 import 'package:zalet/state/render_controller.dart';
 import 'package:zalet/state/project_controller.dart';
@@ -109,6 +110,7 @@ Widget app({
         projectListProvider.overrideWith((ref) async => projects),
         projectControllerProvider.overrideWith(() => FakeProject(session)),
         ideaControllerProvider.overrideWith(FakeIdeas.new),
+        longCutListProvider.overrideWith((ref) async => const []),
         fullScreenProvider.overrideWithValue((on) async => fullScreen.add(on)),
         transcriptProvider.overrideWith((ref, path) async => transcript),
         planSourceProvider.overrideWith((ref, dir) async => plan),
@@ -383,6 +385,19 @@ void main() {
     await tester.tap(find.text('Лишити'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1)); // таймер збереження
+  });
+
+  testWidgets('create screen opens the long video cutter and returns', (tester) async {
+    await tester.pumpWidget(app(allOk: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Створити'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Нарізати довге відео'));
+    await tester.pumpAndSettle();
+    expect(find.text('Вибрати відео'), findsOneWidget);
+    await tester.tap(find.text('До ідей'));
+    await tester.pumpAndSettle();
+    expect(find.text('Банк ідей'), findsOneWidget);
   });
 
   testWidgets('menu opens stubs and settings', (tester) async {

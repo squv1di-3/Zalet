@@ -9,6 +9,7 @@ import '../features/settings/settings_screen.dart';
 import '../features/stubs/stub_screen.dart';
 import '../models/app_section.dart';
 import '../state/create_controller.dart';
+import '../state/long_cut_controller.dart';
 import '../state/project_controller.dart';
 import '../state/providers.dart';
 import '../state/voice_controller.dart';
@@ -37,6 +38,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     try {
       // Мікрофон вимикаємо, банк ідей дописуємо.
       ref.read(voiceControllerProvider.notifier).cancel();
+      ref.read(longCutControllerProvider.notifier).cancel();
       await ref.read(ideaControllerProvider.notifier).flush();
     } on Object {
       // Не заважаємо закрити програму.
