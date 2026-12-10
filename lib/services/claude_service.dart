@@ -73,10 +73,12 @@ class ClaudeService {
           if (!blockedEnv.contains(e.key.toUpperCase())) e.key: e.value,
       };
 
-  List<String> arguments(Map<String, Object?> schema) => [
+  /// [readFiles] дозволяє лише читати файли з робочої папки (кадри відео).
+  List<String> arguments(Map<String, Object?> schema, {bool readFiles = false}) => [
         '-p',
         '--output-format', 'json',
-        '--tools', '', // жодних інструментів
+        '--tools', readFiles ? 'Read' : '', // без readFiles — жодних інструментів
+        if (readFiles) ...['--allowedTools', 'Read(./**)'],
         '--no-session-persistence',
         '--strict-mcp-config',
         '--json-schema', jsonEncode(schema),
@@ -88,12 +90,13 @@ class ClaudeService {
     String prompt,
     Map<String, Object?> schema, {
     Future<void>? cancel,
+    bool readFiles = false,
   }) async {
     await Directory(workDir).create(recursive: true);
     ClaudeException? last;
     for (var attempt = 1; attempt <= attempts; attempt++) {
       try {
-        return await _once(prompt, schema, cancel);
+        return await _once(prompt, schema, cancel, readFiles);
       } on ClaudeException catch (e) {
         if (!e.retryable || attempt == attempts) rethrow;
         last = e;
@@ -109,12 +112,12 @@ class ClaudeService {
   }
 
   Future<ClaudeReply> _once(
-      String prompt, Map<String, Object?> schema, Future<void>? cancel) async {
+      String prompt, Map<String, Object?> schema, Future<void>? cancel, bool readFiles) async {
     final ProcessOutput out;
     try {
       out = await _runner.run(
         executable,
-        arguments(schema),
+        arguments(schema, readFiles: readFiles),
         stdin: prompt,
         timeout: timeout,
         environment: cleanEnvironment,

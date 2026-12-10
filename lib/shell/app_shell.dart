@@ -9,11 +9,14 @@ import '../features/publish/publish_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/stubs/stub_screen.dart';
 import '../models/app_section.dart';
+import '../state/blur_controller.dart';
 import '../state/create_controller.dart';
+import '../state/export_controller.dart';
 import '../state/long_cut_controller.dart';
 import '../state/project_controller.dart';
 import '../state/providers.dart';
 import '../state/publish_controller.dart';
+import '../state/review_controller.dart';
 import '../state/voice_controller.dart';
 import 'reminder_watcher.dart';
 import 'side_menu.dart';
@@ -44,6 +47,10 @@ class _AppShellState extends ConsumerState<AppShell> {
         await ref.read(publicationProvider.notifier).flush();
       }
       ref.read(voiceControllerProvider.notifier).cancel();
+      // Щоб ffmpeg, Python і Claude не лишилися працювати без програми.
+      ref.read(exportProvider.notifier).cancel();
+      ref.read(blurProvider.notifier).cancel();
+      ref.read(reviewProvider.notifier).cancel();
       ref.read(longCutControllerProvider.notifier).cancel();
       await ref.read(ideaControllerProvider.notifier).flush();
     } on Object {

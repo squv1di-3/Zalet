@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_section.dart';
 import '../models/app_settings.dart';
+import '../models/zone.dart';
 import '../services/process_runner.dart';
 import '../services/settings_store.dart';
 import '../services/tool_check.dart';
@@ -77,6 +78,8 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
       _apply((s) => s.withLogo(path: path, corner: corner, opacity: opacity));
 
   Future<void> setPython(String path) => _apply((s) => s.withPython(path));
+
+  Future<void> setZones(List<Zone> zones) => _apply((s) => s.withZones(zones));
 
   /// Повертає знайдений шлях або null.
   Future<String?> detect(Tool tool) async {

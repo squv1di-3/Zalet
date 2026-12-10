@@ -49,12 +49,16 @@ int piecesLength(List<({Clip clip, int startMs, int endMs})> pieces) =>
 }
 
 /// ffmpeg: один кадр 1080×1920, скадрований так само, як у рендері.
-List<String> frameArgs(Clip clip, int sourceMs, String output) => [
+List<String> frameArgs(Clip clip, int sourceMs, String output, {int? width}) => [
   '-hide_banner', '-nostdin', '-y', //
   '-ss', (sourceMs / 1000).toStringAsFixed(3),
   '-i', clip.sourcePath,
-  '-filter_complex', verticalChains(clip.width, clip.height).join(';'),
-  '-map', '[base]', '-frames:v', '1',
+  '-filter_complex',
+  [
+    ...verticalChains(clip.width, clip.height),
+    if (width != null) '[base]scale=$width:-2[small]',
+  ].join(';'),
+  '-map', width == null ? '[base]' : '[small]', '-frames:v', '1',
   output,
 ];
 

@@ -477,6 +477,19 @@ void main() {
     // Мат, розмиття, водяний знак — вимкнені; тизер увімкнений.
     expect([for (final s in switches) s.value], [false, false, false, true]);
 
+    // Вкладка перевірки: попередження нічого не блокують; зони відкриваються.
+    await tester.tap(find.text('Перевірка'));
+    await tester.pump();
+    expect(
+      find.text('Це лише попередження: можна виправити або все одно викласти'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Зони'));
+    await tester.pumpAndSettle();
+    expect(find.text('TikTok: опис унизу'), findsOneWidget);
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+
     // Вкладка експорту: платформи й «Запланувати».
     await tester.tap(find.text('Експорт'));
     await tester.pump();

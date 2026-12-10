@@ -1,3 +1,5 @@
+import 'zone.dart';
+
 /// Зовнішні програми й файли, без яких монтаж не працює.
 enum Tool {
   ffmpeg('ffmpeg', 'Нарізка, склейка, субтитри й рендер відео', 'ffmpeg.exe'),
@@ -43,6 +45,7 @@ class AppSettings {
     this.logoCorner = LogoCorner.topLeft,
     this.logoOpacity = 0.8,
     this.python = '',
+    this.zones = kDefaultZones,
   });
 
   factory AppSettings.fromJson(Map<String, Object?> json) {
@@ -63,6 +66,13 @@ class AppSettings {
       hashtags: [for (final t in json['hashtags'] as List? ?? const []) '$t'],
       logo: text('logo'),
       python: text('python'),
+      zones: switch (json['zones']) {
+        final List<Object?> list when list.isNotEmpty => [
+          for (final z in list)
+            if (z is Map<String, Object?>) Zone.fromJson(z),
+        ],
+        _ => kDefaultZones,
+      },
       logoCorner: LogoCorner.values.asNameMap()[json['logoCorner']] ?? LogoCorner.topLeft,
       logoOpacity: ((json['logoOpacity'] as num?)?.toDouble() ?? 0.8).clamp(0.1, 1.0),
     );
@@ -90,6 +100,9 @@ class AppSettings {
   /// python.exe для розмиття облич; порожньо — той, що в PATH.
   final String python;
 
+  /// Небезпечні зони TikTok і Reels.
+  final List<Zone> zones;
+
   String path(Tool tool) => tools[tool] ?? '';
 
   AppSettings _copy({
@@ -102,6 +115,7 @@ class AppSettings {
     LogoCorner? logoCorner,
     double? logoOpacity,
     String? python,
+    List<Zone>? zones,
   }) => AppSettings(
     tools: tools ?? this.tools,
     projectsDir: projectsDir ?? this.projectsDir,
@@ -112,7 +126,10 @@ class AppSettings {
     logoCorner: logoCorner ?? this.logoCorner,
     logoOpacity: logoOpacity ?? this.logoOpacity,
     python: python ?? this.python,
+    zones: zones ?? this.zones,
   );
+
+  AppSettings withZones(List<Zone> zones) => _copy(zones: zones);
 
   AppSettings withPython(String path) => _copy(python: path.trim());
 
@@ -138,6 +155,7 @@ class AppSettings {
         'hashtags': hashtags,
         'logo': logo,
         'python': python,
+        'zones': [for (final z in zones) z.toJson()],
         'logoCorner': logoCorner.name,
         'logoOpacity': logoOpacity,
       };

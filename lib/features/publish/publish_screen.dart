@@ -14,11 +14,13 @@ import '../../widgets/tools_banner.dart';
 import 'cover_tab.dart';
 import 'export_tab.dart';
 import 'processing_tab.dart';
+import 'review_tab.dart';
 
 enum PublishTab {
   texts('Тексти'),
   cover('Обкладинка'),
   processing('Обробка'),
+  review('Перевірка'),
   export('Експорт');
 
   const PublishTab(this.label);
@@ -97,6 +99,8 @@ class PublishScreen extends ConsumerWidget {
                   )
                 : publication == null
                 ? const Center(child: CircularProgressIndicator())
+                : tab == PublishTab.review
+                ? const ReviewTab()
                 : tab == PublishTab.processing
                 ? ProcessingTab(key: ValueKey('p${session.dir}'), publication: publication)
                 : tab == PublishTab.export

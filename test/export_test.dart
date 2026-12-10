@@ -3,7 +3,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:zalet/models/edit_plan.dart';
 import 'package:zalet/models/publication.dart';
+import 'package:zalet/models/zone.dart';
+import 'package:zalet/services/rules_check.dart';
+import 'package:zalet/state/review_controller.dart';
 import 'package:zalet/models/reminder.dart';
 import 'package:zalet/models/transcript.dart';
 import 'package:zalet/services/censor.dart';
@@ -151,6 +155,52 @@ void main() {
     expect(job.error, isNull);
     expect(f.runner.calls.firstWhere((c) => c.contains('apply')).last, '1,2');
     expect(File(p.join(job.folder!, 'tiktok.mp4')).readAsStringSync(), 'blurred');
+  });
+
+  test('review: local warnings, frames for Claude and the forecast', () async {
+    f.container.listen(reviewProvider, (_, _) {});
+    claudeAnswer = (_) => const {
+      'warnings': [
+        {'kind': 'brand', 'second': 999, 'text': 'Логотип на футболці'},
+      ],
+      'summary': 'Коротше за попередні.',
+      'weak': 'Хук.',
+    };
+    await f.container.read(reviewProvider.notifier).run();
+    final review = f.container.read(reviewProvider);
+    expect(review.error, isNull);
+    expect(review.notes, isEmpty);
+    expect(review.forecast, 'Коротше за попередні.');
+    final brand = review.warnings!.singleWhere((w) => w.title == 'Чужий бренд у кадрі');
+    final plan = (await f.container.read(editPlanProvider.future))!;
+    expect(brand.atMs, plan.durationMs);
+    final looked = f.runner.calls.where((c) => c.contains('Read(./**)'));
+    expect(looked, hasLength(1));
+    expect(File(p.join(f.root.path, 'claude', 'frame_4.jpg')).existsSync(), isTrue);
+  });
+
+  test('subtitles under the buttons and a long hook are warned about', () {
+    const source = EditDecisions(segments: [SourceRange('a', 0, 9000)]);
+    EditPlan plan(int bottom) => EditPlan(
+      source: PlanSource(decisions: source, tempo: Tempo.medium, createdAt: DateTime(2026)),
+      segments: const [
+        PlanSegment(clipId: 'a', sourceStartMs: 0, sourceEndMs: 9000, outStartMs: 0),
+      ],
+      subtitles: const [
+        SubtitleWord('Ось', 100, 900),
+        SubtitleWord('мій', 1000, 1800),
+        SubtitleWord('кіт.', 1900, 3200, lineBreakAfter: true),
+      ],
+      style: SubtitleStyle(bottomPercent: bottom),
+    );
+    List<String> titles(int bottom) => [
+      for (final w in localChecks(plan(bottom), zones: kDefaultZones, uncensored: const []))
+        w.title,
+    ];
+    expect(titles(28), ['Довгий хук']);
+    expect(titles(8), contains('Субтитри в небезпечній зоні'));
+    final zone = Zone.fromJson(const Zone('z', 1, 2, 3, 4).toJson());
+    expect((zone.x, zone.height), (1, 4));
   });
 
   test('profanity words, masking and beep ranges', () {
