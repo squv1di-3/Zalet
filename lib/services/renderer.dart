@@ -110,6 +110,23 @@ class Renderer {
     return best;
   }
 
+  /// Уже готове відео цього плану, щоб не рендерити вдруге.
+  static Future<String?> findFinished(String renderRoot, String hash) async {
+    final root = Directory(renderRoot);
+    if (!await root.exists()) return null;
+    RenderJournal? best;
+    await for (final dir in root.list()) {
+      if (dir is! Directory) continue;
+      final json = await readJsonWithBackup(File(p.join(dir.path, journalName)));
+      if (json == null) continue;
+      final journal = RenderJournal.fromJson(json);
+      if (!journal.finished || journal.planHash != hash) continue;
+      if (!await File(journal.output).exists()) continue;
+      if (best == null || journal.createdAt.isAfter(best.createdAt)) best = journal;
+    }
+    return best?.output;
+  }
+
   /// Рендерить [plan] у [output]. [renderRoot] — `render\` у папці проєкту.
   /// Повертає шлях до готового відео.
   Future<String> render({

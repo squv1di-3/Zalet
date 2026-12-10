@@ -54,6 +54,7 @@ class Publication {
     this.coverMs = 0,
     this.coverPosition = CoverPosition.center,
     this.coverAccent = false,
+    this.platforms = const {...PublishPlatform.values},
   });
 
   factory Publication.fromJson(Map<String, Object?> json) {
@@ -79,6 +80,13 @@ class Publication {
       coverPosition:
           CoverPosition.values.asNameMap()[json['coverPosition']] ?? CoverPosition.center,
       coverAccent: json['coverAccent'] == true,
+      platforms: switch (json['platforms']) {
+        final List<Object?> names => {
+          for (final platform in PublishPlatform.values)
+            if (names.contains(platform.name)) platform,
+        },
+        _ => {...PublishPlatform.values},
+      },
     );
   }
 
@@ -98,6 +106,9 @@ class Publication {
 
   /// Лаймовий текст замість білого.
   final bool coverAccent;
+
+  /// Для яких платформ робити файли.
+  final Set<PublishPlatform> platforms;
 
   String get coverText => cover >= 0 && cover < coverTexts.length ? coverTexts[cover] : '';
 
@@ -134,6 +145,7 @@ class Publication {
     int? coverMs,
     CoverPosition? coverPosition,
     bool? coverAccent,
+    Set<PublishPlatform>? platforms,
   }) => Publication(
     captions: captions ?? this.captions,
     style: style ?? this.style,
@@ -143,6 +155,7 @@ class Publication {
     coverMs: coverMs ?? this.coverMs,
     coverPosition: coverPosition ?? this.coverPosition,
     coverAccent: coverAccent ?? this.coverAccent,
+    platforms: platforms ?? this.platforms,
   );
 
   Map<String, Object?> toJson() => {
@@ -158,5 +171,6 @@ class Publication {
     'coverMs': coverMs,
     'coverPosition': coverPosition.name,
     'coverAccent': coverAccent,
+    'platforms': [for (final platform in platforms) platform.name],
   };
 }

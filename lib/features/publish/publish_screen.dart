@@ -12,10 +12,12 @@ import '../../theme/app_theme.dart';
 import '../../widgets/panel.dart';
 import '../../widgets/tools_banner.dart';
 import 'cover_tab.dart';
+import 'export_tab.dart';
 
 enum PublishTab {
   texts('Тексти'),
-  cover('Обкладинка');
+  cover('Обкладинка'),
+  export('Експорт');
 
   const PublishTab(this.label);
 
@@ -93,6 +95,8 @@ class PublishScreen extends ConsumerWidget {
                   )
                 : publication == null
                 ? const Center(child: CircularProgressIndicator())
+                : tab == PublishTab.export
+                ? ExportTab(key: ValueKey('e${session.dir}'), publication: publication)
                 : tab == PublishTab.cover
                 ? CoverTab(key: ValueKey('c${session.dir}'), publication: publication)
                 : Row(

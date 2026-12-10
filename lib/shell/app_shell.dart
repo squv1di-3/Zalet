@@ -15,6 +15,7 @@ import '../state/project_controller.dart';
 import '../state/providers.dart';
 import '../state/publish_controller.dart';
 import '../state/voice_controller.dart';
+import 'reminder_watcher.dart';
 import 'side_menu.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -65,21 +66,23 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final section = ref.watch(sectionProvider);
-    return Scaffold(
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SideMenu(),
-          Expanded(
-            child: switch (section) {
-              AppSection.create => const CreateScreen(),
-              AppSection.montage => const MontageScreen(),
-              AppSection.publish => const PublishScreen(),
-              AppSection.settings => const SettingsScreen(),
-              _ => StubScreen(section: section),
-            },
-          ),
-        ],
+    return ReminderWatcher(
+      child: Scaffold(
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SideMenu(),
+            Expanded(
+              child: switch (section) {
+                AppSection.create => const CreateScreen(),
+                AppSection.montage => const MontageScreen(),
+                AppSection.publish => const PublishScreen(),
+                AppSection.settings => const SettingsScreen(),
+                _ => StubScreen(section: section),
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

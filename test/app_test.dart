@@ -19,7 +19,9 @@ import 'package:zalet/features/montage/player_state.dart';
 import 'package:zalet/services/tool_check.dart';
 import 'package:zalet/services/renderer.dart';
 import 'package:zalet/state/cover_controller.dart';
+import 'package:zalet/models/reminder.dart';
 import 'package:zalet/state/create_controller.dart';
+import 'package:zalet/state/reminder_controller.dart';
 import 'package:zalet/state/long_cut_controller.dart';
 import 'package:zalet/state/plan_controller.dart';
 import 'package:zalet/state/render_controller.dart';
@@ -102,6 +104,12 @@ class FakePublication extends PublicationController {
   Future<void> flush() async {}
 }
 
+/// Нагадування без диска.
+class FakeReminders extends ReminderController {
+  @override
+  Future<List<Reminder>> build() async => const [];
+}
+
 /// Обкладинка без ffmpeg.
 class FakeCover extends CoverController {
   @override
@@ -136,6 +144,7 @@ Widget app({
         ideaControllerProvider.overrideWith(FakeIdeas.new),
         publicationProvider.overrideWith(FakePublication.new),
         coverProvider.overrideWith(FakeCover.new),
+        reminderProvider.overrideWith(FakeReminders.new),
         longCutListProvider.overrideWith((ref) async => const []),
         fullScreenProvider.overrideWithValue((on) async => fullScreen.add(on)),
         transcriptProvider.overrideWith((ref, path) async => transcript),
@@ -460,6 +469,15 @@ void main() {
     await tester.tap(find.text('Знизу'));
     await tester.pump();
     expect(find.text('Згенерувати ще'), findsOneWidget);
+
+    // Вкладка експорту: платформи й «Запланувати».
+    await tester.tap(find.text('Експорт'));
+    await tester.pump();
+    expect(find.text('Експортувати'), findsOneWidget);
+    expect(find.text('YouTube Shorts'), findsOneWidget);
+    await tester.tap(find.text('Запланувати'));
+    await tester.pump();
+    expect(find.textContaining('поки програма відкрита'), findsOneWidget);
 
     await tester.tap(find.text('До монтажу'));
     await tester.pumpAndSettle();

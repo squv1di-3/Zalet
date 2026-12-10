@@ -94,11 +94,12 @@ class RenderController extends Notifier<RenderJob> {
 
   /// Рендерить поточний план. Якщо є недороблений рендер цього плану,
   /// продовжує його з першої неготової частини.
-  Future<String?> render() async {
+  /// [override] — змінений план (наприклад, із замаскованими словами).
+  Future<String?> render({EditPlan? override}) async {
     if (state.busy) return null;
     final session = ref.read(projectControllerProvider);
     if (session == null) return null;
-    final EditPlan? plan = await ref.read(editPlanProvider.future);
+    final EditPlan? plan = override ?? await ref.read(editPlanProvider.future);
     if (plan == null) {
       state = const RenderJob(error: 'Спершу зробіть план монтажу.');
       return null;
