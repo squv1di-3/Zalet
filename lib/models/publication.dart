@@ -21,6 +21,17 @@ enum PublishPlatform {
   final int limit;
 }
 
+/// Де на обкладинці стоїть текст.
+enum CoverPosition {
+  top('Зверху'),
+  center('По центру'),
+  bottom('Знизу');
+
+  const CoverPosition(this.label);
+
+  final String label;
+}
+
 /// Хештеги з довільного тексту: «#Кіт, кухня» → `#Кіт`, `#кухня`; без повторів.
 List<String> parseHashtags(String text) {
   final seen = <String>{};
@@ -38,6 +49,11 @@ class Publication {
     this.captions = const {},
     this.style = CaptionStyle.funny,
     this.hashtags = const [],
+    this.coverTexts = const [],
+    this.cover = 0,
+    this.coverMs = 0,
+    this.coverPosition = CoverPosition.center,
+    this.coverAccent = false,
   });
 
   factory Publication.fromJson(Map<String, Object?> json) {
@@ -57,6 +73,12 @@ class Publication {
       captions: captions,
       style: CaptionStyle.values.asNameMap()[json['style']] ?? CaptionStyle.funny,
       hashtags: parseHashtags((json['hashtags'] as List? ?? const []).join(' ')),
+      coverTexts: [for (final t in json['coverTexts'] as List? ?? const []) '$t'],
+      cover: (json['cover'] as num?)?.toInt() ?? 0,
+      coverMs: (json['coverMs'] as num?)?.toInt() ?? 0,
+      coverPosition:
+          CoverPosition.values.asNameMap()[json['coverPosition']] ?? CoverPosition.center,
+      coverAccent: json['coverAccent'] == true,
     );
   }
 
@@ -67,6 +89,23 @@ class Publication {
 
   /// Хештеги «під це відео» (постійні живуть у налаштуваннях).
   final List<String> hashtags;
+
+  /// Варіанти тексту обкладинки, вибраний і момент кадру під ним.
+  final List<String> coverTexts;
+  final int cover;
+  final int coverMs;
+  final CoverPosition coverPosition;
+
+  /// Лаймовий текст замість білого.
+  final bool coverAccent;
+
+  String get coverText => cover >= 0 && cover < coverTexts.length ? coverTexts[cover] : '';
+
+  Publication withCoverText(String text) => copyWith(
+    coverTexts: coverTexts.isEmpty
+        ? [text]
+        : [for (var i = 0; i < coverTexts.length; i++) i == cover ? text : coverTexts[i]],
+  );
 
   String caption(PublishPlatform platform) => captions[style]?[platform] ?? '';
 
@@ -90,10 +129,20 @@ class Publication {
     Map<CaptionStyle, Map<PublishPlatform, String>>? captions,
     CaptionStyle? style,
     List<String>? hashtags,
+    List<String>? coverTexts,
+    int? cover,
+    int? coverMs,
+    CoverPosition? coverPosition,
+    bool? coverAccent,
   }) => Publication(
     captions: captions ?? this.captions,
     style: style ?? this.style,
     hashtags: hashtags ?? this.hashtags,
+    coverTexts: coverTexts ?? this.coverTexts,
+    cover: cover ?? this.cover,
+    coverMs: coverMs ?? this.coverMs,
+    coverPosition: coverPosition ?? this.coverPosition,
+    coverAccent: coverAccent ?? this.coverAccent,
   );
 
   Map<String, Object?> toJson() => {
@@ -104,5 +153,10 @@ class Publication {
     },
     'style': style.name,
     'hashtags': hashtags,
+    'coverTexts': coverTexts,
+    'cover': cover,
+    'coverMs': coverMs,
+    'coverPosition': coverPosition.name,
+    'coverAccent': coverAccent,
   };
 }

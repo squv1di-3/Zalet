@@ -65,6 +65,26 @@ final publicationProvider = AsyncNotifierProvider<PublicationController, Publica
   PublicationController.new,
 );
 
+/// Що звучить у ролику: за планом монтажу, а без нього — з усіх кліпів.
+Future<({String text, int seconds})> spokenInVideo(Ref ref) async {
+  final session = ref.read(projectControllerProvider)!;
+  final plan = await ref.read(editPlanProvider.future);
+  if (plan != null) {
+    return (
+      text: plan.subtitles.map((w) => w.text).join(' '),
+      seconds: plan.segments.isEmpty ? 0 : plan.segments.last.outEndMs ~/ 1000,
+    );
+  }
+  final texts = <String>[];
+  for (final clip in session.project.clips) {
+    final path = clip.transcriptPath;
+    if (path == null) continue;
+    final t = await ref.read(transcriptProvider(session.absolute(path)).future);
+    if (t != null) texts.add(t.text);
+  }
+  return (text: texts.join('\n'), seconds: session.project.editedDuration.inSeconds);
+}
+
 class CaptionJob {
   const CaptionJob({this.busy = false, this.error});
 
@@ -88,26 +108,6 @@ class CaptionController extends Notifier<CaptionJob> {
     if (c != null && !c.isCompleted) c.complete();
   }
 
-  /// Що звучить у ролику: за планом монтажу, а без нього — з усіх кліпів.
-  Future<({String text, int seconds})> _spoken() async {
-    final session = ref.read(projectControllerProvider)!;
-    final plan = await ref.read(editPlanProvider.future);
-    if (plan != null) {
-      return (
-        text: plan.subtitles.map((w) => w.text).join(' '),
-        seconds: plan.segments.isEmpty ? 0 : plan.segments.last.outEndMs ~/ 1000,
-      );
-    }
-    final texts = <String>[];
-    for (final clip in session.project.clips) {
-      final path = clip.transcriptPath;
-      if (path == null) continue;
-      final t = await ref.read(transcriptProvider(session.absolute(path)).future);
-      if (t != null) texts.add(t.text);
-    }
-    return (text: texts.join('\n'), seconds: session.project.editedDuration.inSeconds);
-  }
-
   Future<void> generate() async {
     final session = ref.read(projectControllerProvider);
     if (state.busy || session == null) return;
@@ -119,7 +119,7 @@ class CaptionController extends Notifier<CaptionJob> {
       await ref.read(publicationProvider.future);
       final settings = await ref.read(settingsProvider.future);
       final files = await ref.read(promptFilesProvider.future);
-      final spoken = await _spoken();
+      final spoken = await spokenInVideo(ref);
       final claude = ClaudeService(
         ref.read(processRunnerProvider),
         executable: settings.path(Tool.claude),

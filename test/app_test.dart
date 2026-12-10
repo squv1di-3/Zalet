@@ -18,6 +18,7 @@ import 'package:zalet/models/transcript.dart';
 import 'package:zalet/features/montage/player_state.dart';
 import 'package:zalet/services/tool_check.dart';
 import 'package:zalet/services/renderer.dart';
+import 'package:zalet/state/cover_controller.dart';
 import 'package:zalet/state/create_controller.dart';
 import 'package:zalet/state/long_cut_controller.dart';
 import 'package:zalet/state/plan_controller.dart';
@@ -101,6 +102,12 @@ class FakePublication extends PublicationController {
   Future<void> flush() async {}
 }
 
+/// Обкладинка без ffmpeg.
+class FakeCover extends CoverController {
+  @override
+  Future<void> loadFrame(int ms) async {}
+}
+
 /// Банк ідей без диска.
 class FakeIdeas extends IdeaController {
   @override
@@ -128,6 +135,7 @@ Widget app({
         projectControllerProvider.overrideWith(() => FakeProject(session)),
         ideaControllerProvider.overrideWith(FakeIdeas.new),
         publicationProvider.overrideWith(FakePublication.new),
+        coverProvider.overrideWith(FakeCover.new),
         longCutListProvider.overrideWith((ref) async => const []),
         fullScreenProvider.overrideWithValue((on) async => fullScreen.add(on)),
         transcriptProvider.overrideWith((ref, path) async => transcript),
@@ -440,6 +448,18 @@ void main() {
     await tester.tap(find.byTooltip('Видалити').first);
     await tester.pumpAndSettle();
     expect(find.text('#кава'), findsNothing);
+
+    // Вкладка обкладинки: текст редагується, розташування перемикається.
+    await tester.tap(find.text('Обкладинка'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Придумати тексти'), findsOneWidget);
+    expect(find.text('Кадр з відео'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('cover-text')), 'ДЕ КАВА?');
+    await tester.pump();
+    await tester.tap(find.text('Знизу'));
+    await tester.pump();
+    expect(find.text('Згенерувати ще'), findsOneWidget);
 
     await tester.tap(find.text('До монтажу'));
     await tester.pumpAndSettle();

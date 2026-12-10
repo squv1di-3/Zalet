@@ -19,7 +19,8 @@ class Panel extends StatelessWidget {
         borderRadius: BorderRadius.circular(kRadiusLarge),
         border: Border.all(color: AppColors.border),
       ),
-      child: child,
+      // Щоб підсвітка натискань у списках і перемикачах була видна поверх картки.
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }

@@ -127,6 +127,23 @@ bool isNearVertical(int width, int height) {
   return ratio >= 0.5 && ratio <= 0.63;
 }
 
+/// Фільтри, що приводять кадр джерела до 9:16; результат — `[base]`.
+List<String> verticalChains(int width, int height) {
+  const w = EditPlan.width;
+  const h = EditPlan.height;
+  if (isNearVertical(width, height)) {
+    return ['[0:v]scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h,setsar=1[base]'];
+  }
+  // Горизонтальне відео: цілим кадром поверх розмитої копії себе.
+  return [
+    '[0:v]split=2[bg][fg]',
+    '[bg]scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h,'
+        'boxblur=24:2,eq=brightness=-0.08[bgb]',
+    '[fg]scale=$w:$h:force_original_aspect_ratio=decrease[fgs]',
+    '[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1[base]',
+  ];
+}
+
 /// Граф фільтрів однієї частини. Шляхи до субтитрів і шрифтів — відносні
 /// (ffmpeg запускається в папці рендеру), тому екранувати диск не треба.
 String partGraph(RenderPart part, {String? assFile, String fontsDir = 'fonts'}) {
@@ -135,19 +152,7 @@ String partGraph(RenderPart part, {String? assFile, String fontsDir = 'fonts'}) 
   final chains = <String>[];
 
   // 1. Кадр 9:16.
-  if (isNearVertical(part.sourceWidth, part.sourceHeight)) {
-    chains.add('[0:v]scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h,setsar=1[base]');
-  } else {
-    // Горизонтальне відео: цілим кадром поверх розмитої копії себе.
-    chains
-      ..add('[0:v]split=2[bg][fg]')
-      ..add(
-        '[bg]scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h,'
-        'boxblur=24:2,eq=brightness=-0.08[bgb]',
-      )
-      ..add('[fg]scale=$w:$h:force_original_aspect_ratio=decrease[fgs]')
-      ..add('[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1[base]');
-  }
+  chains.addAll(verticalChains(part.sourceWidth, part.sourceHeight));
 
   // 2. Рівно потрібна кількість кадрів (tpad — на випадок, якщо оригінал коротший).
   final video = <String>[

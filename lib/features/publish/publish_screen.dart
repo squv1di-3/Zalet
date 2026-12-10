@@ -11,6 +11,25 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/panel.dart';
 import '../../widgets/tools_banner.dart';
+import 'cover_tab.dart';
+
+enum PublishTab {
+  texts('Тексти'),
+  cover('Обкладинка');
+
+  const PublishTab(this.label);
+
+  final String label;
+}
+
+class PublishTabNotifier extends Notifier<PublishTab> {
+  @override
+  PublishTab build() => PublishTab.texts;
+
+  void select(PublishTab tab) => state = tab;
+}
+
+final publishTabProvider = NotifierProvider<PublishTabNotifier, PublishTab>(PublishTabNotifier.new);
 
 /// Екран «Публікація» для відкритого проєкту монтажу.
 class PublishScreen extends ConsumerWidget {
@@ -20,6 +39,7 @@ class PublishScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(projectControllerProvider);
     final publication = ref.watch(publicationProvider).value;
+    final tab = ref.watch(publishTabProvider);
     void toMontage() => ref.read(sectionProvider.notifier).select(AppSection.montage);
 
     return Padding(
@@ -40,6 +60,20 @@ class PublishScreen extends ConsumerWidget {
           ),
           const ToolsBanner(),
           const SizedBox(height: 16),
+          if (session != null) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<PublishTab>(
+                showSelectedIcon: false,
+                segments: [
+                  for (final t in PublishTab.values) ButtonSegment(value: t, label: Text(t.label)),
+                ],
+                selected: {tab},
+                onSelectionChanged: (v) => ref.read(publishTabProvider.notifier).select(v.first),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Expanded(
             child: session == null
                 ? Panel(
@@ -59,6 +93,8 @@ class PublishScreen extends ConsumerWidget {
                   )
                 : publication == null
                 ? const Center(child: CircularProgressIndicator())
+                : tab == PublishTab.cover
+                ? CoverTab(key: ValueKey('c${session.dir}'), publication: publication)
                 : Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
